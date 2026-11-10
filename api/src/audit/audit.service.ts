@@ -27,8 +27,10 @@ export class AuditService {
     entity: string,
     entityId: string,
     data: object = {},
+    // Época explícita: solo el reinicio de la demo la fija (la auditoría quedó vacía y la época sube).
+    epochOverride?: number,
   ): Promise<void> {
-    const epoch = await this.epoch.current();
+    const epoch = epochOverride ?? (await this.epoch.current());
     const { error } = await dataClient()
       .from('audit_log')
       .insert({ actor, action, entity, entity_id: entityId, data, epoch });
