@@ -180,6 +180,14 @@ describe('generateSeed', () => {
       status: 'published',
       is_default: true,
     });
+    expect(seed.rule_versions[0].thresholds).toEqual({
+      autoMaxAmount: 50000,
+      autoMinScore: 700,
+      autoMinCnpjAgeYears: 2,
+      autoMaxOpenDebt: 0,
+      analystMaxAmount: 150000,
+      analystMinScore: 600,
+    });
     expect(seed.flags.map((f) => f.module).sort()).toEqual([
       'credit_engine',
       'pdf_extraction',

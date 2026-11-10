@@ -173,14 +173,14 @@ export function defaultOutcome(
 ): Outcome {
   const t = DEFAULT_THRESHOLDS;
   if (
-    amount <= t.auto_max_amount &&
-    client.score >= t.auto_min_score &&
-    client.cnpj_age_years >= t.auto_min_cnpj_age_years &&
-    client.open_debt <= t.auto_max_open_debt
+    amount <= t.autoMaxAmount &&
+    client.score >= t.autoMinScore &&
+    client.cnpj_age_years >= t.autoMinCnpjAgeYears &&
+    client.open_debt <= t.autoMaxOpenDebt
   ) {
     return 'auto_approved';
   }
-  if (amount <= t.analyst_max_amount && client.score >= t.analyst_min_score)
+  if (amount <= t.analystMaxAmount && client.score >= t.analystMinScore)
     return 'analyst';
   return 'manager';
 }

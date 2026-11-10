@@ -313,12 +313,12 @@ export const SEED_CLIENTS: SeedClient[] = [
 
 // Umbrales de la matriz de alzada por defecto (versión 1, publicada, is_default).
 export const DEFAULT_THRESHOLDS = {
-  auto_max_amount: 50000,
-  auto_min_score: 700,
-  auto_min_cnpj_age_years: 2,
-  auto_max_open_debt: 0,
-  analyst_max_amount: 150000,
-  analyst_min_score: 600,
+  autoMaxAmount: 50000,
+  autoMinScore: 700,
+  autoMinCnpjAgeYears: 2,
+  autoMaxOpenDebt: 0,
+  analystMaxAmount: 150000,
+  analystMinScore: 600,
 };
 
 // Módulos con botón de apagado; ambos encendidos por defecto.
