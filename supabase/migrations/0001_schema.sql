@@ -225,7 +225,9 @@ begin
 end;
 $$;
 
-revoke all on function truncate_demo_data() from public;
+-- Supabase da EXECUTE a anon y authenticated por default privileges: hay que revocarlo explícito.
+revoke execute on function truncate_demo_data() from public, anon, authenticated;
+revoke execute on function audit_log_immutable() from public, anon, authenticated;
 grant execute on function truncate_demo_data() to service_role;
 
 -- Permisos: las tablas creadas por SQL crudo no heredan permisos para service_role (hallazgo de Pulpo).

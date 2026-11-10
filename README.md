@@ -10,6 +10,7 @@ API NestJS (`api/`) y app Next.js (`app/`, tareas siguientes) para el desafío d
   - `insert into audit_log (actor, action, entity, epoch) values ('t', 'a', 'x', 1);`
   - `update audit_log set action = 'x';` debe fallar con `audit_log es inmutable`.
   - `select truncate_demo_data();` debe funcionar.
+  - Con la anon key, `POST /rest/v1/rpc/truncate_demo_data` debe fallar con permission denied.
 - [ ] Copiar `api/.env.example` a `api/.env` y completar `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` y `SUPABASE_ANON_KEY` (Settings > API).
 
 ## Desarrollo
