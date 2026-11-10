@@ -26,8 +26,14 @@ export const ROLE_HOME: Record<Role, string> = {
 
 export const ROLE_NAV: Record<Role, { href: string; label: string }[]> = {
   seller: [{ href: "/pedidos", label: "Pedidos" }],
-  analyst: [{ href: "/bandeja", label: "Bandeja" }],
+  analyst: [
+    { href: "/bandeja", label: "Bandeja" },
+    { href: "/auditoria", label: "Auditoría" },
+  ],
   manager: [{ href: "/bandeja", label: "Bandeja" }],
   warehouse: [{ href: "/despacho", label: "Despacho" }],
-  director: [{ href: "/tablero", label: "Tablero" }],
+  director: [
+    { href: "/tablero", label: "Tablero" },
+    { href: "/auditoria", label: "Auditoría" },
+  ],
 };
