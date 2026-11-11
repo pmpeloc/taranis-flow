@@ -8,6 +8,8 @@ export interface OrderInput {
   items: { productId: string; qty: number; unitPrice: number }[];
   paymentTerms: PaymentTerms;
   source: 'form' | 'pdf';
+  // Campos marcados que el vendedor confirmó a mano (solo pedidos desde PDF).
+  confirmedFields?: string[];
 }
 
 export interface Product {
@@ -94,6 +96,9 @@ export function validateShape(input: unknown): { field: string; message: string 
   }
   if (!['30', '30/60/90', 'card'].includes(body.paymentTerms as string)) {
     errors.push({ field: 'paymentTerms', message: 'La condición de pago no es válida' });
+  }
+  if (body.source !== undefined && body.source !== 'form' && body.source !== 'pdf') {
+    errors.push({ field: 'source', message: 'El origen del pedido no es válido' });
   }
   if (!Array.isArray(body.items) || body.items.length === 0) {
     errors.push({ field: 'items', message: 'El pedido necesita al menos un producto' });

@@ -174,6 +174,13 @@ export class OrdersService {
       offTableItems: result.offTableItems,
     });
 
+    // Pedido desde PDF: queda registrado qué campos marcados confirmó la persona.
+    if (input.source === 'pdf' && Array.isArray(input.confirmedFields) && input.confirmedFields.length) {
+      await this.audit.record(seller.name, 'fields_confirmed', 'order', orderId, {
+        confirmed: input.confirmedFields.filter((f) => typeof f === 'string').slice(0, 50),
+      });
+    }
+
     // Precio fuera de tabla: espera aprobación de precio; si no, pasa a crédito.
     if (hasOffTable) return { id: orderId, status: 'pending_price_approval' };
     // Si la evaluación falla, evaluateOrEscalate deja el pedido en manager_review.

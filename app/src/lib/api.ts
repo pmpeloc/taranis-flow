@@ -17,7 +17,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const { data } = await supabase().auth.getSession();
   const headers = new Headers(init.headers);
   if (data.session) headers.set("Authorization", `Bearer ${data.session.access_token}`);
-  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  // Con FormData el navegador pone el Content-Type (con el boundary).
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const res = await fetch(`${base}${path}`, { ...init, headers });
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null), path);
   return (await res.json()) as T;

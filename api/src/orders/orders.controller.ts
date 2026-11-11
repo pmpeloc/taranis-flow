@@ -22,7 +22,11 @@ export class OrdersController {
   @Post('orders')
   @Roles('seller')
   submit(@Body() body: OrderInput, @Req() req: { user: AuthUser }) {
-    return this.orders.submit({ ...body, source: 'form' }, req.user);
+    return this.orders.submit({
+      ...body,
+      // 'pdf' solo si el front lo declara; cualquier otro valor es el formulario.
+      source: body.source === 'pdf' ? 'pdf' : 'form',
+    }, req.user);
   }
 
   @Get('orders')

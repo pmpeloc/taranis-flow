@@ -98,6 +98,20 @@ describe('OrdersService.submit', () => {
     expect(r).toEqual({ id: 'o1', status: 'manager_review' });
   });
 
+  it('pedido desde PDF: audita fields_confirmed con los campos confirmados', async () => {
+    fakeDb(db());
+    await service().submit({ ...input(1000), source: 'pdf', confirmedFields: ['items.0.code'] }, seller);
+    expect(audit.record).toHaveBeenCalledWith('Vendedora', 'fields_confirmed', 'order', 'o1', {
+      confirmed: ['items.0.code'],
+    });
+  });
+
+  it('pedido por formulario: no audita fields_confirmed', async () => {
+    fakeDb(db());
+    await service().submit(input(1000), seller);
+    expect(audit.record).not.toHaveBeenCalledWith(expect.anything(), 'fields_confirmed', ...Array(3).fill(expect.anything()));
+  });
+
   it('pedido inválido: 400 con errores por campo y sin crear nada', async () => {
     const calls = fakeDb({ ...db(), 'clients.select': { ...clientRow, state_registration: '' } });
     await expect(service().submit(input(1000), seller)).rejects.toBeInstanceOf(BadRequestException);

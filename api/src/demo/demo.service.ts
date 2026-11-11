@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { AuditService } from '../audit/audit.service';
 import { dataClient } from '../common/supabase';
 import { EpochService } from '../common/epoch.service';
+import { SAMPLE_RESULTS } from '../extraction/sample-results';
 import { generateSeed, SeedData } from './seed-generator';
 
 // Tamaño de lote de inserción: PostgREST limita el payload de cada request.
@@ -92,6 +93,11 @@ export class DemoService {
           if (error) throw new Error(`${table}: ${error.message}`);
         }
       }
+      // Los 3 PDF de muestra quedan en caché: la demo anda sin cupo ni API.
+      const { error: cacheError } = await db.from('extraction_cache').insert(
+        SAMPLE_RESULTS.map((s) => ({ sha256: s.sha256, result: s.result, epoch: next })),
+      );
+      if (cacheError) throw new Error(`extraction_cache: ${cacheError.message}`);
     } finally {
       this.running = false;
     }
