@@ -1,10 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { EpochService } from '../common/epoch.service';
 import { AuthUser } from '../common/roles.decorator';
 import { dataClient } from '../common/supabase';
 import { CreditService, OrderStatus } from '../credit/credit.service';
-import { Client, OrderInput, Product, validateOrder } from './order-validation';
+import { Client, OrderInput, Product, validateOrder, validateShape } from './order-validation';
+
+const MAX_NUMBER_ATTEMPTS = 3;
 
 // Fila de la base (snake_case) -> modelo de dominio.
 function toClient(row: any): Client {
@@ -29,6 +38,8 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     private readonly epoch: EpochService,
     private readonly audit: AuditService,
@@ -53,6 +64,12 @@ export class OrdersService {
     input: OrderInput,
     seller: AuthUser,
   ): Promise<{ id: string; status: OrderStatus }> {
+    // Forma del cuerpo primero: un body malformado nunca llega a la base.
+    const shapeErrors = validateShape(input);
+    if (shapeErrors.length) {
+      throw new BadRequestException({ message: 'Pedido inválido', errors: shapeErrors });
+    }
+
     const db = dataClient();
     const epoch = await this.epoch.current();
 
@@ -65,10 +82,10 @@ export class OrdersService {
         errors: [{ field: 'clientId', message: 'El cliente no existe' }],
       });
     }
-    const productIds = (input.items ?? []).map((i) => i.productId);
-    const productRows = productIds.length
-      ? check(await db.from('products').select('*').in('id', productIds).eq('epoch', epoch))
-      : [];
+    const productIds = input.items.map((i) => i.productId);
+    const productRows = check(
+      await db.from('products').select('*').in('id', productIds).eq('epoch', epoch),
+    );
 
     const result = validateOrder(
       input,
@@ -79,18 +96,24 @@ export class OrdersService {
       throw new BadRequestException({ message: 'Pedido inválido', errors: result.errors });
     }
 
-    // Número correlativo: sigue el formato PED-00001 del seed.
-    const last = check(
-      await db.from('orders').select('number').eq('epoch', epoch).order('number', { ascending: false }).limit(1),
-    ) as { number: string }[];
-    const next = (last?.[0] ? parseInt(last[0].number.replace(/\D/g, ''), 10) : 0) + 1;
-    const number = `PED-${String(next).padStart(5, '0')}`;
-
     const hasOffTable = result.offTableItems.length > 0;
     const initialStatus: OrderStatus = hasOffTable ? 'pending_price_approval' : 'analyst_review';
 
-    const order = check(
-      await db
+    // Número correlativo PED-00001 (como el seed): máximo numérico + 1. `number` es UNIQUE,
+    // así que ante una carrera (23505) se reintenta con el siguiente, hasta 3 veces.
+    const numbers = check(
+      await db.from('orders').select('number').eq('epoch', epoch),
+    ) as { number: string }[];
+    const maxNumber = (numbers ?? []).reduce(
+      (m, r) => Math.max(m, parseInt(r.number.replace(/\D/g, ''), 10) || 0),
+      0,
+    );
+
+    let order: { id: string } | null = null;
+    let number = '';
+    for (let attempt = 1; attempt <= MAX_NUMBER_ATTEMPTS && !order; attempt++) {
+      number = `PED-${String(maxNumber + attempt).padStart(5, '0')}`;
+      const res: any = await db
         .from('orders')
         .insert({
           number,
@@ -105,31 +128,46 @@ export class OrdersService {
           epoch,
         })
         .select('id')
-        .single(),
-    ) as { id: string };
+        .single();
+      if (!res.error) order = res.data;
+      else if (res.error.code !== '23505') throw new Error(res.error.message);
+    }
+    if (!order) {
+      throw new ConflictException({
+        message: 'No se pudo asignar un número de pedido, intentá de nuevo',
+      });
+    }
+    const orderId = order.id;
 
-    check(
-      await db.from('order_items').insert(
-        input.items.map((i) => ({
-          order_id: order.id,
-          product_id: i.productId,
-          qty: i.qty,
-          unit_price: i.unitPrice,
-          off_table: result.offTableItems.includes(i.productId),
-          epoch,
-        })),
-      ),
-    );
+    // Sin transacción: si falla un insert posterior se compensa borrando la orden
+    // (items y etapas caen por ON DELETE CASCADE).
+    try {
+      check(
+        await db.from('order_items').insert(
+          input.items.map((i) => ({
+            order_id: orderId,
+            product_id: i.productId,
+            qty: i.qty,
+            unit_price: i.unitPrice,
+            off_table: result.offTableItems.includes(i.productId),
+            epoch,
+          })),
+        ),
+      );
+      // La captura es el momento del alta: entra y sale en el mismo instante.
+      const now = new Date().toISOString();
+      check(
+        await db
+          .from('stage_events')
+          .insert({ order_id: orderId, stage: 'capture', entered_at: now, left_at: now, epoch }),
+      );
+    } catch (e) {
+      this.logger.error(`Falló el alta del pedido ${number}: ${(e as Error).message}`);
+      await db.from('orders').delete().eq('id', orderId);
+      throw new InternalServerErrorException('No se pudo registrar el pedido');
+    }
 
-    // La captura es el momento del alta: entra y sale en el mismo instante.
-    const now = new Date().toISOString();
-    check(
-      await db
-        .from('stage_events')
-        .insert({ order_id: order.id, stage: 'capture', entered_at: now, left_at: now, epoch }),
-    );
-
-    await this.audit.record(seller.name, 'order_submitted', 'order', order.id, {
+    await this.audit.record(seller.name, 'order_submitted', 'order', orderId, {
       number,
       total: result.total,
       freight: result.freight,
@@ -137,9 +175,23 @@ export class OrdersService {
     });
 
     // Precio fuera de tabla: espera aprobación de precio; si no, pasa a crédito.
-    if (hasOffTable) return { id: order.id, status: 'pending_price_approval' };
-    const evaluated = await this.credit.evaluate(order.id);
-    return { id: order.id, status: evaluated.status };
+    if (hasOffTable) return { id: orderId, status: 'pending_price_approval' };
+    try {
+      const evaluated = await this.credit.evaluate(orderId);
+      return { id: orderId, status: evaluated.status };
+    } catch (e) {
+      // Fallback (Task 6: mantener): si la evaluación de crédito falla, el pedido no queda
+      // colgado; pasa a aprobación manual (manager_review), igual que con el motor apagado.
+      this.logger.error(`Falló la evaluación de crédito de ${number}: ${(e as Error).message}`);
+      const now = new Date().toISOString();
+      check(await db.from('orders').update({ status: 'manager_review' }).eq('id', orderId));
+      check(
+        await db
+          .from('stage_events')
+          .insert({ order_id: orderId, stage: 'human_approval', entered_at: now, epoch }),
+      );
+      return { id: orderId, status: 'manager_review' };
+    }
   }
 
   // Vendedor: solo los suyos. Excluye la historia simulada (alimenta solo el tablero).

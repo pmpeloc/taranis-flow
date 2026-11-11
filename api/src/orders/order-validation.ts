@@ -82,3 +82,34 @@ export function validateOrder(
     freight: freightMode(total, client),
   };
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Valida la forma del cuerpo (tipos y formato) antes de tocar la base. Acepta cualquier cosa.
+export function validateShape(input: unknown): { field: string; message: string }[] {
+  const errors: { field: string; message: string }[] = [];
+  const body = (input ?? {}) as Record<string, unknown>;
+  if (typeof body.clientId !== 'string' || !UUID_RE.test(body.clientId)) {
+    errors.push({ field: 'clientId', message: 'El cliente es obligatorio y debe ser un identificador válido' });
+  }
+  if (!['30', '30/60/90', 'card'].includes(body.paymentTerms as string)) {
+    errors.push({ field: 'paymentTerms', message: 'La condición de pago no es válida' });
+  }
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    errors.push({ field: 'items', message: 'El pedido necesita al menos un producto' });
+    return errors;
+  }
+  body.items.forEach((raw, i) => {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    if (typeof item.productId !== 'string' || !UUID_RE.test(item.productId)) {
+      errors.push({ field: `items.${i}.productId`, message: 'El producto no es válido' });
+    }
+    if (typeof item.qty !== 'number' || !Number.isInteger(item.qty) || item.qty < 1) {
+      errors.push({ field: `items.${i}.qty`, message: 'La cantidad debe ser un entero de al menos 1' });
+    }
+    if (typeof item.unitPrice !== 'number' || !Number.isFinite(item.unitPrice) || item.unitPrice < 0) {
+      errors.push({ field: `items.${i}.unitPrice`, message: 'El precio debe ser un número válido' });
+    }
+  });
+  return errors;
+}
