@@ -59,8 +59,8 @@ function FlagNote({ flag, onConfirm }: { flag?: Flag; onConfirm: (v: boolean) =>
   return (
     <div className="mt-1 rounded border border-amber-400 bg-amber-50 p-2 text-sm text-amber-900">
       <p>{flag.reason}</p>
-      <label className="mt-1 flex items-center gap-2">
-        <input type="checkbox" checked={flag.confirmed} onChange={(e) => onConfirm(e.target.checked)} />
+      <label className="mt-1 flex min-h-11 items-center gap-2">
+        <input type="checkbox" className="h-5 w-5" checked={flag.confirmed} onChange={(e) => onConfirm(e.target.checked)} />
         Confirmo este dato
       </label>
     </div>
@@ -233,7 +233,7 @@ export default function NuevoPedidoPage() {
           <p className="text-sm">
             PDF de ejemplo:{" "}
             {[1, 2, 3].map((n) => (
-              <a key={n} className="mr-3 underline" href={`/demo/propuesta-${n}.pdf`} download>
+              <a key={n} className="mr-3 inline-flex min-h-11 items-center underline" href={`/demo/propuesta-${n}.pdf`} download>
                 Propuesta {n}
               </a>
             ))}
@@ -243,7 +243,7 @@ export default function NuevoPedidoPage() {
             accept="application/pdf"
             aria-label="Archivo PDF"
             disabled={reading}
-            className="block w-full max-w-full text-sm"
+            className="block min-h-11 w-full max-w-full text-sm"
             onChange={(e) => {
               void readPdf(e.target.files?.[0]);
               e.target.value = "";

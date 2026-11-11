@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Footer } from "@/components/Footer";
+import { Guide } from "@/components/Guide";
 import { DEMO_USERS, ROLE_HOME, Role } from "@/lib/demo-users";
 import { supabase } from "@/lib/supabase";
 
@@ -30,7 +31,8 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-        <h1 className="text-3xl font-semibold">Taranis Flow</h1>
+        <h1 className="mb-4 text-3xl font-semibold">Taranis Flow</h1>
+        <Guide />
         <p className="mt-2 text-slate-700">
           Elegí un rol para recorrer el sistema. Las credenciales son de demo y están a la vista.
         </p>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Footer } from "./Footer";
+import { Guide } from "./Guide";
 import { ROLE_NAV, Role } from "@/lib/demo-users";
 import { apiFetch } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -45,7 +46,7 @@ export function Shell({ title, children }: { title: string; children?: React.Rea
         <nav className="flex flex-wrap items-center gap-4 text-sm">
           {me &&
             ROLE_NAV[me.role].map((item) => (
-              <Link key={item.href} href={item.href} className="underline-offset-4 hover:underline">
+              <Link key={item.href} href={item.href} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">
                 {item.label}
               </Link>
             ))}
@@ -55,6 +56,7 @@ export function Shell({ title, children }: { title: string; children?: React.Rea
         </nav>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+        <Guide />
         <h1 className="mb-4 text-2xl font-semibold">{title}</h1>
         {me ? children : <p className="text-slate-500">Cargando…</p>}
       </main>

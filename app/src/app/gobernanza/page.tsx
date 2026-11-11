@@ -194,11 +194,14 @@ export default function GovernancePage() {
                   aria-label={label}
                   onClick={() => flag && toggle(flag)}
                   disabled={!flag}
-                  className={`relative h-7 w-12 rounded-full transition-colors ${enabled ? "bg-emerald-600" : "bg-slate-400"}`}
+                  className="flex h-11 w-14 items-center justify-center"
                 >
-                  <span
-                    className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all ${enabled ? "left-[1.375rem]" : "left-0.5"}`}
-                  />
+                  {/* La zona táctil es de 44 px; el interruptor visible es la pista de abajo. */}
+                  <span className={`relative block h-7 w-12 rounded-full transition-colors ${enabled ? "bg-emerald-600" : "bg-slate-400"}`}>
+                    <span
+                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all ${enabled ? "left-[1.375rem]" : "left-0.5"}`}
+                    />
+                  </span>
                 </button>
               </li>
             );

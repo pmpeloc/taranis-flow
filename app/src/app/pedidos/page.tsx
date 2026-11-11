@@ -30,7 +30,7 @@ export default function PedidosPage() {
       {isSeller && (
         <Link
           href="/pedidos/nuevo"
-          className="mb-4 inline-block rounded bg-[#1e3a5f] px-4 py-2 text-white"
+          className="mb-4 inline-flex min-h-11 items-center rounded bg-[#1e3a5f] px-4 text-white"
         >
           Nuevo pedido
         </Link>
@@ -42,7 +42,7 @@ export default function PedidosPage() {
           <li key={o.id}>
             <Link
               href={`/pedidos/${o.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white p-3 hover:border-[#1e3a5f]"
+              className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white p-3 hover:border-[#1e3a5f]"
             >
               <span>
                 <span className="font-medium">{o.number}</span>
