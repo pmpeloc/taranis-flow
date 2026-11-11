@@ -4,8 +4,8 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  // Railway va detrás de un proxy: req.ip toma la IP real de X-Forwarded-For (cupo por IP).
-  app.set('trust proxy', true);
+  // Railway es un solo salto de proxy: se confía solo en él (con `true` el cliente podría falsear X-Forwarded-For y saltear el cupo por IP).
+  app.set('trust proxy', 1);
   // La app web (otro origen) llama a la API desde el navegador.
   app.enableCors();
   await app.listen(process.env.PORT ?? 3000);

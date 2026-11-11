@@ -178,6 +178,9 @@ export default function NuevoPedidoPage() {
     const p = products.find((x) => x.id === productId);
     if (p) setLines([...lines, { productId, qty: 1, unitPrice: Number(p.unit_price) }]);
   }
+  // Edita un valor: si el campo estaba marcado y confirmado, la confirmación se pierde.
+  const unconfirm = (l: Line, key: "qty" | "unitPrice"): Line["flags"] =>
+    l.flags?.[key] ? { ...l.flags, [key]: { ...l.flags[key]!, confirmed: false } } : l.flags;
   const patch = (i: number, v: Partial<Line>) =>
     setLines(lines.map((l, idx) => (idx === i ? { ...l, ...v } : l)));
 
@@ -261,7 +264,12 @@ export default function NuevoPedidoPage() {
           <label className="mb-1 block text-sm font-medium" htmlFor="client">
             Cliente
           </label>
-          <select id="client" className={inputClass} value={clientId} onChange={(e) => setClientId(e.target.value)}>
+          <select id="client" className={inputClass} value={clientId} onChange={(e) => {
+              setClientId(e.target.value);
+              // Cambiar un dato ya confirmado exige confirmarlo de nuevo.
+              setClientFlag((f) => f && { ...f, confirmed: false });
+            }}
+          >
             <option value="">Elegí un cliente…</option>
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
@@ -301,16 +309,21 @@ export default function NuevoPedidoPage() {
             return (
               <li key={i} className="rounded border border-slate-200 bg-white p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  {l.productId ? (
+                  {l.productId && !l.flags?.code ? (
                     <span className="font-medium">{p?.name}</span>
                   ) : (
                     <select
                       aria-label="Producto"
                       className={inputClass}
-                      value=""
+                      value={l.productId}
                       onChange={(e) => {
                         const q = products.find((x) => x.id === e.target.value);
-                        if (q) patch(i, { productId: q.id });
+                        if (!q) return;
+                        // Elegir el producto cuenta como confirmar el código; lo mismo si se vuelve al original.
+                        patch(i, {
+                          productId: q.id,
+                          flags: l.flags?.code ? { ...l.flags, code: { ...l.flags.code, confirmed: true } } : l.flags,
+                        });
                       }}
                     >
                       <option value="">Elegí el producto…</option>
@@ -337,7 +350,7 @@ export default function NuevoPedidoPage() {
                       min={1}
                       className={inputClass}
                       value={l.qty}
-                      onChange={(e) => patch(i, { qty: Number(e.target.value) })}
+                      onChange={(e) => patch(i, { qty: Number(e.target.value), flags: unconfirm(l, "qty") })}
                     />
                   </label>
                   <label className="text-sm">
@@ -348,7 +361,7 @@ export default function NuevoPedidoPage() {
                       step="0.01"
                       className={inputClass}
                       value={l.unitPrice}
-                      onChange={(e) => patch(i, { unitPrice: Number(e.target.value) })}
+                      onChange={(e) => patch(i, { unitPrice: Number(e.target.value), flags: unconfirm(l, "unitPrice") })}
                     />
                   </label>
                 </div>
@@ -372,7 +385,11 @@ export default function NuevoPedidoPage() {
           <label className="mb-1 block text-sm font-medium" htmlFor="terms">
             Condición de pago
           </label>
-          <select id="terms" className={inputClass} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)}>
+          <select id="terms" className={inputClass} value={paymentTerms} onChange={(e) => {
+              setPaymentTerms(e.target.value);
+              setTermsFlag((f) => f && { ...f, confirmed: false });
+            }}
+          >
             <option value="30">30 días</option>
             <option value="30/60/90">30/60/90 días</option>
             <option value="card">Tarjeta</option>

@@ -35,25 +35,31 @@ async function pdf(pages = 1): Promise<Buffer> {
 }
 
 function setup(
-  opts: { cached?: any; used?: number; enabled?: boolean; available?: boolean; output?: string } = {},
+  opts: { cached?: any; used?: number; globalUsed?: number; enabled?: boolean; available?: boolean; output?: string } = {},
 ) {
   const upserts: Record<string, any[]> = {};
   const from = jest.fn().mockImplementation((table: string) => {
+    let key = '';
     const chain: any = {
       select: () => chain,
-      eq: () => chain,
-      maybeSingle: () =>
-        Promise.resolve({
+      eq: (col: string, v: unknown) => {
+        if (col === 'ip') key = String(v);
+        return chain;
+      },
+      maybeSingle: () => {
+        const n = key === 'global' ? opts.globalUsed : opts.used;
+        return Promise.resolve({
           data:
             table === 'extraction_cache'
               ? (opts.cached ?? null)
               : table === 'usage'
-                ? opts.used === undefined
+                ? n === undefined
                   ? null
-                  : { count: opts.used }
+                  : { count: n }
                 : null,
           error: null,
-        }),
+        });
+      },
       upsert: (row: any) => {
         (upserts[table] ??= []).push(row);
         return Promise.resolve({ error: null });
@@ -124,6 +130,14 @@ describe('ExtractionService.extract', () => {
     expect(err).toBeInstanceOf(HttpException);
     expect(err.getStatus()).toBe(429);
     expect(err.message).toBe('Llegaste al límite diario de lecturas de PDF de la demo');
+    expect(reader.read).not.toHaveBeenCalled();
+  });
+
+  it('tope global diario: 429 sin llamar a la API', async () => {
+    const { service, reader } = setup({ used: 0, globalUsed: 200 });
+    const err = await service.extract(await pdf(), 'ip').catch((e) => e);
+    expect(err.getStatus()).toBe(429);
+    expect(err.message).toBe('La lectura de PDF de la demo alcanzó su límite diario');
     expect(reader.read).not.toHaveBeenCalled();
   });
 

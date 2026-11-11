@@ -13,7 +13,7 @@ import { EpochService } from '../common/epoch.service';
 import { dataClient } from '../common/supabase';
 import { GovernanceService } from '../governance/governance.service';
 import { ExtractedOrder } from './extraction.types';
-import { DAILY_QUOTA, checkUpload } from './limits';
+import { DAILY_QUOTA, GLOBAL_DAILY_QUOTA, GLOBAL_KEY, checkUpload } from './limits';
 import { markMismatches } from './mismatch';
 import { EMPTY_RESULT, parseModelOutput } from './normalize';
 import { PDF_READER } from './pdf-reader';
@@ -24,6 +24,7 @@ export type { ExtractedOrder, Field } from './extraction.types';
 export const NOT_PROPOSAL_MESSAGE =
   'No parece una propuesta comercial; cargá el pedido con el formulario';
 export const QUOTA_MESSAGE = 'Llegaste al límite diario de lecturas de PDF de la demo';
+export const GLOBAL_QUOTA_MESSAGE = 'La lectura de PDF de la demo alcanzó su límite diario';
 export const UNAVAILABLE_MESSAGE = 'La lectura de PDF no está disponible';
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
@@ -91,20 +92,26 @@ export class ExtractionService {
 
     // 4) Cupo diario por IP: solo cuentan las llamadas reales a la API.
     const day = new Date().toISOString().slice(0, 10);
-    const usage = check(
-      await db
-        .from('usage')
-        .select('count')
-        .eq('ip', ip)
-        .eq('day', day)
-        .eq('epoch', epoch)
-        .maybeSingle(),
-    ) as { count: number } | null;
-    const used = usage?.count ?? 0;
+    const countOf = async (key: string) =>
+      ((check(
+        await db
+          .from('usage')
+          .select('count')
+          .eq('ip', key)
+          .eq('day', day)
+          .eq('epoch', epoch)
+          .maybeSingle(),
+      ) as { count: number } | null)?.count ?? 0);
+    const used = await countOf(ip);
     if (used >= DAILY_QUOTA) {
       throw new HttpException(QUOTA_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
     }
+    const globalUsed = await countOf(GLOBAL_KEY);
+    if (globalUsed >= GLOBAL_DAILY_QUOTA) {
+      throw new HttpException(GLOBAL_QUOTA_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
+    }
     check(await db.from('usage').upsert({ ip, day, count: used + 1, epoch }));
+    check(await db.from('usage').upsert({ ip: GLOBAL_KEY, day, count: globalUsed + 1, epoch }));
 
     // 5) Lectura con el modelo.
     const hint = catalog.map((p) => `${p.code} | ${p.name}`).join('\n');
