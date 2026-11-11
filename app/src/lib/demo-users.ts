@@ -34,6 +34,7 @@ export const ROLE_NAV: Record<Role, { href: string; label: string }[]> = {
   warehouse: [{ href: "/despacho", label: "Despacho" }],
   director: [
     { href: "/tablero", label: "Tablero" },
+    { href: "/gobernanza", label: "Gobernanza" },
     { href: "/auditoria", label: "Auditoría" },
   ],
 };

@@ -311,15 +311,9 @@ export const SEED_CLIENTS: SeedClient[] = [
   },
 ];
 
-// Umbrales de la matriz de alzada por defecto (versión 1, publicada, is_default).
-export const DEFAULT_THRESHOLDS = {
-  autoMaxAmount: 50000,
-  autoMinScore: 700,
-  autoMinCnpjAgeYears: 2,
-  autoMaxOpenDebt: 0,
-  analystMaxAmount: 150000,
-  analystMinScore: 600,
-};
+// Umbrales por defecto: la definición canónica vive en governance/rules.ts.
+export { DEFAULT_THRESHOLDS } from '../governance/rules';
+
 
 // Módulos con botón de apagado; ambos encendidos por defecto.
 export const SEED_FLAG_MODULES = ['credit_engine', 'pdf_extraction'];
