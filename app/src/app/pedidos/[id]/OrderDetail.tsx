@@ -17,6 +17,11 @@ type Detail = {
   };
   timeline: { stage: string; entered_at: string; left_at: string | null }[];
   audit: { id: number; at: string; actor: string | null; action: string }[];
+  invoice: {
+    number: string;
+    amount: number;
+    boletos: { number: string; due_date: string; amount: number; status: string }[];
+  } | null;
 };
 
 export function OrderDetail({ id }: { id: string }) {
@@ -58,6 +63,29 @@ export function OrderDetail({ id }: { id: string }) {
             </ul>
             <p className="mt-2 text-right font-semibold tabular-nums">Total {usd.format(Number(d.order.total))}</p>
           </section>
+
+          {d.invoice && (
+            <section>
+              <h2 className="mb-2 font-semibold">Factura simulada</h2>
+              <p className="text-sm">
+                {d.invoice.number} · <span className="tabular-nums">{usd.format(Number(d.invoice.amount))}</span>
+              </p>
+              {d.invoice.boletos?.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {[...d.invoice.boletos]
+                    .sort((a, b) => a.number.localeCompare(b.number))
+                    .map((b) => (
+                      <li key={b.number} className="flex flex-wrap justify-between gap-2 rounded bg-white p-2 text-sm">
+                        <span>
+                          {b.number} · vence {b.due_date}
+                        </span>
+                        <span className="tabular-nums">{usd.format(Number(b.amount))}</span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <section>
             <h2 className="mb-2 font-semibold">Línea de tiempo</h2>

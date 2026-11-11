@@ -212,6 +212,14 @@ export class OrdersService {
       await db.from('stage_events').select('*').eq('order_id', id).order('entered_at'),
     );
     const audit = await this.audit.list(id);
-    return { order, timeline, audit };
+    // Factura simulada y sus boletos (si el pedido ya fue facturado).
+    const invoice = check(
+      await db
+        .from('invoices')
+        .select('number, amount, boletos(number, due_date, amount, status)')
+        .eq('order_id', id)
+        .maybeSingle(),
+    );
+    return { order, timeline, audit, invoice };
   }
 }
