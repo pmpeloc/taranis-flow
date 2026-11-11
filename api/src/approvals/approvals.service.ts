@@ -166,7 +166,7 @@ export class ApprovalsService {
       throw new ConflictException('El precio ya fue aprobado por otra persona');
     }
     await this.audit.record(user.name, 'price_approved', 'order', orderId, {});
-    const evaluated = await this.credit.evaluate(orderId);
+    const evaluated = await this.credit.evaluateOrEscalate(orderId);
     return { id: orderId, status: evaluated.status };
   }
 }

@@ -57,7 +57,7 @@ function fakeDb(
 
 const epoch = { current: jest.fn().mockResolvedValue(1) };
 const audit = { record: jest.fn().mockResolvedValue(undefined), list: jest.fn().mockResolvedValue([]) };
-const credit = { evaluate: jest.fn().mockResolvedValue({ status: 'manager_review' }) };
+const credit = { evaluateOrEscalate: jest.fn().mockResolvedValue({ status: 'manager_review' }) };
 const service = () => new OrdersService(epoch as any, audit as any, credit as any);
 
 describe('OrdersService.submit', () => {
@@ -76,14 +76,14 @@ describe('OrdersService.submit', () => {
 
   beforeEach(() => {
     audit.record.mockClear();
-    credit.evaluate.mockReset().mockResolvedValue({ status: 'manager_review' });
+    credit.evaluateOrEscalate.mockReset().mockResolvedValue({ status: 'manager_review' });
   });
 
   it('precio fuera de tabla: queda en pending_price_approval y no evalúa crédito', async () => {
     const calls = fakeDb(db());
     const r = await service().submit(input(900), seller);
     expect(r).toEqual({ id: 'o1', status: 'pending_price_approval' });
-    expect(credit.evaluate).not.toHaveBeenCalled();
+    expect(credit.evaluateOrEscalate).not.toHaveBeenCalled();
     expect(audit.record).toHaveBeenCalledWith('Vendedora', 'order_submitted', 'order', 'o1', expect.anything());
     const order = calls.find((c) => c.table === 'orders' && c.kind === 'insert')!;
     // El máximo numérico es 10, no el último en orden de lista.
@@ -94,7 +94,7 @@ describe('OrdersService.submit', () => {
   it('precio de tabla: llama a CreditService.evaluate y devuelve su estado', async () => {
     fakeDb(db());
     const r = await service().submit(input(1000), seller);
-    expect(credit.evaluate).toHaveBeenCalledWith('o1');
+    expect(credit.evaluateOrEscalate).toHaveBeenCalledWith('o1');
     expect(r).toEqual({ id: 'o1', status: 'manager_review' });
   });
 
@@ -102,7 +102,7 @@ describe('OrdersService.submit', () => {
     const calls = fakeDb({ ...db(), 'clients.select': { ...clientRow, state_registration: '' } });
     await expect(service().submit(input(1000), seller)).rejects.toBeInstanceOf(BadRequestException);
     expect(calls.some((c) => c.kind === 'insert')).toBe(false);
-    expect(credit.evaluate).not.toHaveBeenCalled();
+    expect(credit.evaluateOrEscalate).not.toHaveBeenCalled();
   });
 
   it('número duplicado (23505): reintenta con número + 1', async () => {
@@ -144,22 +144,13 @@ describe('OrdersService.submit', () => {
     const calls = fakeDb(db(), { 'order_items.insert': [{ message: 'boom' }] });
     await expect(service().submit(input(1000), seller)).rejects.toBeInstanceOf(InternalServerErrorException);
     expect(calls.some((c) => c.table === 'orders' && c.kind === 'delete')).toBe(true);
-    expect(credit.evaluate).not.toHaveBeenCalled();
+    expect(credit.evaluateOrEscalate).not.toHaveBeenCalled();
   });
 
   it('falla el stage capture: borra la orden y responde 500', async () => {
     const calls = fakeDb(db(), { 'stage_events.insert': [{ message: 'boom' }] });
     await expect(service().submit(input(1000), seller)).rejects.toBeInstanceOf(InternalServerErrorException);
     expect(calls.some((c) => c.table === 'orders' && c.kind === 'delete')).toBe(true);
-  });
-
-  it('evaluate lanza: el pedido pasa a manager_review con human_approval entrando', async () => {
-    credit.evaluate.mockRejectedValue(new Error('motor caído'));
-    const calls = fakeDb(db());
-    const r = await service().submit(input(1000), seller);
-    expect(r).toEqual({ id: 'o1', status: 'manager_review' });
-    expect(calls.some((c) => c.table === 'orders' && c.kind === 'update' && (c.args[0] as any).status === 'manager_review')).toBe(true);
-    expect(calls.some((c) => c.table === 'stage_events' && (c.args[0] as any).stage === 'human_approval')).toBe(true);
   });
 });
 

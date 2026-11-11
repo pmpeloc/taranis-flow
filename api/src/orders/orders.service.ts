@@ -176,28 +176,9 @@ export class OrdersService {
 
     // Precio fuera de tabla: espera aprobación de precio; si no, pasa a crédito.
     if (hasOffTable) return { id: orderId, status: 'pending_price_approval' };
-    try {
-      const evaluated = await this.credit.evaluate(orderId);
-      return { id: orderId, status: evaluated.status };
-    } catch (e) {
-      // Fallback (Task 6: mantener): si la evaluación de crédito falla, el pedido no queda
-      // colgado; pasa a aprobación manual (manager_review), igual que con el motor apagado.
-      this.logger.error(`Falló la evaluación de crédito de ${number}: ${(e as Error).message}`);
-      const now = new Date().toISOString();
-      check(await db.from('orders').update({ status: 'manager_review' }).eq('id', orderId));
-      // Idempotente: si la evaluación alcanzó a abrir la etapa, no se duplica.
-      const existing = check(
-        await db.from('stage_events').select('stage').eq('order_id', orderId).eq('stage', 'human_approval'),
-      ) as unknown[] | null;
-      if (!existing || existing.length === 0) {
-        check(
-          await db
-            .from('stage_events')
-            .insert({ order_id: orderId, stage: 'human_approval', entered_at: now, epoch }),
-        );
-      }
-      return { id: orderId, status: 'manager_review' };
-    }
+    // Si la evaluación falla, evaluateOrEscalate deja el pedido en manager_review.
+    const evaluated = await this.credit.evaluateOrEscalate(orderId);
+    return { id: orderId, status: evaluated.status };
   }
 
   // Vendedor: solo los suyos. Excluye la historia simulada (alimenta solo el tablero).

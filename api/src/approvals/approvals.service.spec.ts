@@ -38,14 +38,14 @@ function fakeDb(results: Record<string, unknown>) {
 
 const epoch = { current: jest.fn().mockResolvedValue(1) };
 const audit = { record: jest.fn().mockResolvedValue(undefined) };
-const credit = { evaluate: jest.fn().mockResolvedValue({ status: 'manager_review' }) };
+const credit = { evaluateOrEscalate: jest.fn().mockResolvedValue({ status: 'manager_review' }) };
 const fulfillment = { invoice: jest.fn().mockResolvedValue(undefined) };
 const service = () =>
   new ApprovalsService(epoch as any, audit as any, credit as any, fulfillment as any);
 
 beforeEach(() => {
   audit.record.mockClear();
-  credit.evaluate.mockClear();
+  credit.evaluateOrEscalate.mockClear();
   fulfillment.invoice.mockClear();
 });
 
@@ -113,7 +113,7 @@ describe('ApprovalsService.approvePrice', () => {
     });
     const r = await service().approvePrice('o1', analyst);
     expect(audit.record).toHaveBeenCalledWith('Ana', 'price_approved', 'order', 'o1', expect.anything());
-    expect(credit.evaluate).toHaveBeenCalledWith('o1');
+    expect(credit.evaluateOrEscalate).toHaveBeenCalledWith('o1');
     expect(r).toEqual({ id: 'o1', status: 'manager_review' });
   });
 
@@ -122,7 +122,7 @@ describe('ApprovalsService.approvePrice', () => {
     await expect(service().approvePrice('o1', manager)).rejects.toBeInstanceOf(ForbiddenException);
     fakeDb({ 'orders.select': { id: 'o1', status: 'analyst_review' } });
     await expect(service().approvePrice('o1', analyst)).rejects.toBeInstanceOf(ConflictException);
-    expect(credit.evaluate).not.toHaveBeenCalled();
+    expect(credit.evaluateOrEscalate).not.toHaveBeenCalled();
   });
 });
 
@@ -185,5 +185,39 @@ describe('CreditService.evaluate', () => {
     const r = await svc(true).evaluate('o1');
     expect(r.status).toBe('analyst_review');
     expect(calls.some((c) => c.table === 'stage_events' && (c.args[0] as any)?.stage === 'human_approval')).toBe(true);
+  });
+});
+
+describe('CreditService.evaluateOrEscalate', () => {
+  it('si evaluate lanza: manager_review y human_approval una sola vez', async () => {
+    const calls = fakeDb({ 'orders.select': null });
+    const svc = new CreditService(epoch as any, audit as any, {} as any, fulfillment as any);
+    const r = await svc.evaluateOrEscalate('o1');
+    expect(r.status).toBe('manager_review');
+    expect(calls.some((c) => c.table === 'orders' && c.kind === 'update' && (c.args[0] as any).status === 'manager_review')).toBe(true);
+    expect(calls.filter((c) => c.table === 'stage_events' && c.kind === 'insert')).toHaveLength(1);
+  });
+
+  it('no duplica human_approval si ya existe', async () => {
+    const calls = fakeDb({ 'orders.select': null, 'stage_events.select': [{ stage: 'human_approval' }] });
+    const svc = new CreditService(epoch as any, audit as any, {} as any, fulfillment as any);
+    await svc.evaluateOrEscalate('o1');
+    expect(calls.some((c) => c.table === 'stage_events' && c.kind === 'insert')).toBe(false);
+  });
+});
+
+describe('ApprovalsService.approvePrice con evaluación caída', () => {
+  it('evaluate lanza: el pedido queda en manager_review, nunca en el tramo del analista', async () => {
+    const calls = fakeDb({
+      'orders.select': { id: 'o1', status: 'pending_price_approval' },
+      'orders.update': [{ id: 'o1' }],
+    });
+    const governance = { activeRules: jest.fn().mockRejectedValue(new Error('caído')), isEnabled: jest.fn() };
+    const realCredit = new CreditService(epoch as any, audit as any, governance as any, fulfillment as any);
+    const svc = new ApprovalsService(epoch as any, audit as any, realCredit, fulfillment as any);
+    const r = await svc.approvePrice('o1', analyst);
+    expect(r.status).toBe('manager_review');
+    const updates = calls.filter((c) => c.table === 'orders' && c.kind === 'update').map((c) => (c.args[0] as any).status);
+    expect(updates[updates.length - 1]).toBe('manager_review');
   });
 });

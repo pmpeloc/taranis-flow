@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { EpochService } from '../common/epoch.service';
 import { dataClient } from '../common/supabase';
@@ -22,6 +22,8 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 
 @Injectable()
 export class CreditService {
+  private readonly logger = new Logger(CreditService.name);
+
   constructor(
     private readonly epoch: EpochService,
     private readonly audit: AuditService,
@@ -102,5 +104,29 @@ export class CreditService {
     // Sin etapa de aprobación humana ni fila en approvals: pasa directo a facturación.
     if (result.outcome === 'auto_approved') await this.fulfillment.invoice(orderId);
     return { status };
+  }
+
+  // Evalúa; si la evaluación falla, el pedido no queda colgado ni en un tramo menor al que le
+  // corresponde: pasa a aprobación del gerente (igual que con el motor apagado), sin duplicar la etapa.
+  async evaluateOrEscalate(orderId: string): Promise<{ status: OrderStatus }> {
+    try {
+      return await this.evaluate(orderId);
+    } catch (e) {
+      this.logger.error(`Falló la evaluación de crédito de ${orderId}: ${(e as Error).message}`);
+      const db = dataClient();
+      const epoch = await this.epoch.current();
+      check(await db.from('orders').update({ status: 'manager_review' }).eq('id', orderId));
+      const existing = check(
+        await db.from('stage_events').select('stage').eq('order_id', orderId).eq('stage', 'human_approval'),
+      ) as unknown[] | null;
+      if (!existing || existing.length === 0) {
+        check(
+          await db
+            .from('stage_events')
+            .insert({ order_id: orderId, stage: 'human_approval', entered_at: new Date().toISOString(), epoch }),
+        );
+      }
+      return { status: 'manager_review' };
+    }
   }
 }
