@@ -30,14 +30,14 @@ export function parseStatementCsv(csv: string): CsvResult {
     const line = i + 1;
     const cols = raw.split(',').map((c) => c.trim());
     if (cols.length !== 4) {
-      errors.push(`Línea ${line}: se esperaban 4 columnas y hay ${cols.length}`);
+      errors.push(`Línea ${line}: se esperaban 4 columnas y hay ${cols.length}${cols.length > 4 ? ' (¿el monto usa coma decimal? usá punto)' : ''}`);
       return;
     }
     const [date, amountText, reference, payerCnpj] = cols;
     const amount = Number(amountText);
     if (!isRealDate(date)) {
       errors.push(`Línea ${line}: fecha inválida "${date}" (formato AAAA-MM-DD)`);
-    } else if (!amountText || !Number.isFinite(amount) || amount <= 0) {
+    } else if (!amountText || !/^\d+(\.\d{1,2})?$/.test(amountText) || !Number.isFinite(amount) || amount <= 0) {
       errors.push(`Línea ${line}: monto inválido "${amountText}"`);
     } else if (!reference) {
       errors.push(`Línea ${line}: falta la referencia`);

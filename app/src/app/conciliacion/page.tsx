@@ -148,8 +148,8 @@ export default function ConciliacionPage() {
     setBusy("reminders");
     setNotice("");
     try {
-      const r = await apiFetch<{ created: number }>("/reconciliation/reminders", { method: "POST" });
-      setNotice(`${r.created} recordatorios simulados en la bandeja de salida.`);
+      const r = await apiFetch<{ created: number; remaining: number }>("/reconciliation/reminders", { method: "POST" });
+      setNotice(`Se generaron ${r.created} recordatorios simulados; quedan ${r.remaining}.`);
       load();
     } catch (e) {
       setNotice(errorText(e));

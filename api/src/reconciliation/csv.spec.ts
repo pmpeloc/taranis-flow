@@ -17,6 +17,14 @@ describe('parseStatementCsv', () => {
     expect(r.errors.map((e) => e.slice(0, 8))).toEqual(['Línea 3:', 'Línea 4:', 'Línea 5:', 'Línea 6:', 'Línea 7:']);
   });
 
+  it('rechaza montos con coma o más de 2 decimales y sugiere el punto', () => {
+    const r = parseStatementCsv(`${H}
+2026-11-09,1500,50,A,12.345.000/0001-02
+2026-11-09,1.234,A,12.345.000/0001-02`);
+    expect(r.errors[0]).toContain('punto');
+    expect(r.errors[1]).toMatch(/monto inválido/);
+  });
+
   it('rechaza un encabezado incorrecto', () => {
     expect(parseStatementCsv('a,b\n1,2').errors[0]).toMatch(/^Línea 1/);
   });

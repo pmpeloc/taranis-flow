@@ -5,6 +5,8 @@ import { ReconciliationService } from './reconciliation.service';
 jest.mock('../common/supabase');
 
 const analyst = { id: 'a1', role: 'analyst' as const, name: 'Ana' };
+const T1 = '11111111-1111-4111-8111-111111111111';
+const B1 = '22222222-2222-4222-8222-222222222222';
 const H = 'fecha,monto,referencia,cnpj_pagador';
 const CNPJ = '12.345.000/0001-02';
 
@@ -125,21 +127,21 @@ describe('resolve', () => {
 
   it('pago parcial deja el boleto en partial, nunca paid', async () => {
     const calls = setup(400);
-    const r = await service().resolve('t1', 'b1', analyst);
+    const r = await service().resolve(T1, B1, analyst);
     expect(r.boletoStatus).toBe('partial');
     expect(updates(calls, 'boletos')[0].args[0]).toEqual({ status: 'partial' });
     expect(inserts(calls, 'matches')[0].args[0]).toMatchObject({ kind: 'manual' });
-    expect(audit.record).toHaveBeenCalledWith('a1', 'reconciled', 'bank_transaction', 't1', expect.anything());
+    expect(audit.record).toHaveBeenCalledWith('a1', 'reconciled', 'bank_transaction', T1, expect.anything());
   });
 
   it('monto igual deja el boleto en paid', async () => {
     setup(1000);
-    expect((await service().resolve('t1', 'b1', analyst)).boletoStatus).toBe('paid');
+    expect((await service().resolve(T1, B1, analyst)).boletoStatus).toBe('paid');
   });
 
   it('409 si la transacción ya está conciliada (unicidad)', async () => {
     const calls = setup(1000, { 'matches.insert': [{ __error: { message: 'dup', code: '23505' } }] });
-    await expect(service().resolve('t1', 'b1', analyst)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service().resolve(T1, B1, analyst)).rejects.toBeInstanceOf(ConflictException);
     expect(updates(calls, 'boletos')).toHaveLength(0);
     expect(audit.record).not.toHaveBeenCalled();
   });
@@ -149,7 +151,57 @@ describe('resolve', () => {
       'bank_transactions.select': [{ id: 't1', amount: 1000 }],
       'boletos.select': [{ id: 'b1', amount: 1000, status: 'paid' }],
     });
-    await expect(service().resolve('t1', 'b1', analyst)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service().resolve(T1, B1, analyst)).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('resolve: validación', () => {
+  it('400 si el boletoId no es un UUID', async () => {
+    fakeDb({});
+    await expect(service().resolve(T1, 'nope', analyst)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('paginación', () => {
+  it('lee más de 1000 filas en bloques con range', async () => {
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: 't' + i, date: '2026-11-01', amount: 1, reference: 'X' + i, payer_cnpj: CNPJ }));
+    const page2 = Array.from({ length: 5 }, (_, i) => ({ id: 'u' + i, date: '2026-11-01', amount: 1, reference: 'Y' + i, payer_cnpj: CNPJ }));
+    fakeDb({ 'bank_transactions.select': [page1, page2], 'matches.select': [[]], 'boletos.select': [[]], 'outbox.select': [[]] });
+    const r = await service().list();
+    expect(r.review).toHaveLength(1005);
+  });
+});
+
+describe('sendReminders: sin reclamar a quien pagó', () => {
+  it('boleto vencido con pago en revisión o con su referencia sin conciliar no recibe recordatorio', async () => {
+    const calls = fakeDb({
+      'boletos.select': [[
+        boletoRow({ id: 'b1', number: 'BOL-1', due_date: '2026-11-01' }),
+        boletoRow({ id: 'b2', number: 'BOL-2', due_date: '2026-11-01' }),
+        boletoRow({ id: 'b3', number: 'BOL-3', due_date: '2026-11-01' }),
+      ]],
+      'bank_transactions.select': [[
+        { id: 't1', date: '2026-11-09', amount: 400, reference: 'BOL-1', payer_cnpj: CNPJ },
+        { id: 't2', date: '2026-11-09', amount: 5, reference: 'BOL-2', payer_cnpj: '99.999.999/0001-99' },
+      ]],
+      'matches.select': [[]],
+      'outbox.select': [[]],
+    });
+    const r = await service().sendReminders(new Date('2026-11-10T15:00:00Z'));
+    expect((inserts(calls, 'outbox')[0].args[0] as any[]).map((x) => x.to_ref)).toEqual(['BOL-3']);
+    expect(r.created).toBe(1);
+  });
+
+  it('tope de 25 por clic, primero los más vencidos y de mayor monto; informa cuántos quedan', async () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      boletoRow({ id: 'b' + i, number: 'BOL-' + i, due_date: i === 29 ? '2026-10-01' : '2026-11-01', amount: 100 + i }),
+    );
+    const calls = fakeDb({ 'boletos.select': [many], 'bank_transactions.select': [[]], 'matches.select': [[]], 'outbox.select': [[]] });
+    const r = await service().sendReminders(new Date('2026-11-10T15:00:00Z'));
+    expect(r).toEqual({ created: 25, remaining: 5 });
+    const rows = inserts(calls, 'outbox')[0].args[0] as any[];
+    expect(rows[0].to_ref).toBe('BOL-29');
+    expect(rows[1].to_ref).toBe('BOL-28');
   });
 });
 
@@ -168,6 +220,8 @@ describe('sendReminders', () => {
         ],
       ],
       'outbox.select': [[]],
+      'bank_transactions.select': [[]],
+      'matches.select': [[]],
     });
     const r = await service().sendReminders(now);
     expect(r.created).toBe(1);
@@ -180,6 +234,8 @@ describe('sendReminders', () => {
     const calls = fakeDb({
       'boletos.select': [[boletoRow({ number: 'BOL-1', due_date: '2026-11-01' })]],
       'outbox.select': [[{ to_ref: 'BOL-1' }]],
+      'bank_transactions.select': [[]],
+      'matches.select': [[]],
     });
     const r = await service().sendReminders(now);
     expect(r.created).toBe(0);
