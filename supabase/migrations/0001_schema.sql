@@ -158,7 +158,10 @@ create table matches (
   transaction_id uuid not null references bank_transactions (id) on delete cascade,
   boleto_id uuid not null references boletos (id) on delete cascade,
   kind match_kind not null,
-  epoch int not null
+  epoch int not null,
+  primary key (transaction_id, boleto_id),
+  -- Una transacción concilia contra un solo boleto como máximo.
+  unique (transaction_id)
 );
 
 create table outbox (

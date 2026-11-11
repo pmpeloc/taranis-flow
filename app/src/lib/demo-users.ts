@@ -28,11 +28,13 @@ export const ROLE_NAV: Record<Role, { href: string; label: string }[]> = {
   seller: [{ href: "/pedidos", label: "Pedidos" }],
   analyst: [
     { href: "/bandeja", label: "Bandeja" },
+    { href: "/conciliacion", label: "Conciliación" },
     { href: "/auditoria", label: "Auditoría" },
   ],
   manager: [{ href: "/bandeja", label: "Bandeja" }],
   warehouse: [{ href: "/despacho", label: "Despacho" }],
   director: [
+    { href: "/conciliacion", label: "Conciliación" },
     { href: "/tablero", label: "Tablero" },
     { href: "/gobernanza", label: "Gobernanza" },
     { href: "/auditoria", label: "Auditoría" },
