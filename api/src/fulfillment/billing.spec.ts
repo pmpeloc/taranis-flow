@@ -31,3 +31,19 @@ describe('buildBoletos', () => {
     expect(b.map((x) => x.number)).toEqual(['BOL-00042-1', 'BOL-00042-2', 'BOL-00042-3']);
   });
 });
+
+describe('buildBoletos: totales de borde', () => {
+  const sum = (b: { amount: number }[]) => b.reduce((s, x) => s + Math.round(x.amount * 100), 0);
+
+  it('100.00 -> 33.33, 33.33, 33.34', () => {
+    const b = buildBoletos(100, '30/60/90', issued);
+    expect(b.map((x) => x.amount)).toEqual([33.33, 33.33, 33.34]);
+    expect(sum(b)).toBe(10000);
+  });
+
+  it('99.99 -> 33.33 x3', () => {
+    const b = buildBoletos(99.99, '30/60/90', issued);
+    expect(b.map((x) => x.amount)).toEqual([33.33, 33.33, 33.33]);
+    expect(sum(b)).toBe(9999);
+  });
+});

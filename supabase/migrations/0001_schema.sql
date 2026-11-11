@@ -121,8 +121,8 @@ create table approvals (
 
 create table invoices (
   id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references orders (id) on delete cascade,
-  number text not null,
+  order_id uuid not null unique references orders (id) on delete cascade,
+  number text not null unique,
   amount numeric not null,
   epoch int not null
 );
@@ -130,7 +130,7 @@ create table invoices (
 create table boletos (
   id uuid primary key default gen_random_uuid(),
   invoice_id uuid not null references invoices (id) on delete cascade,
-  number text not null,
+  number text not null unique,
   due_date date not null,
   amount numeric not null,
   status boleto_status not null default 'open',

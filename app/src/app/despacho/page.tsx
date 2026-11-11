@@ -25,7 +25,7 @@ function errorText(e: unknown): string {
   return "No se pudo completar la acción.";
 }
 
-function Card({ item, onDone }: { item: DispatchItem; onDone: () => void }) {
+function Card({ item, onDone }: { item: DispatchItem; onDone: (notice?: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -37,8 +37,11 @@ function Card({ item, onDone }: { item: DispatchItem; onDone: () => void }) {
       await apiFetch(`/dispatch/${item.orderId}`, { method: "POST" });
       onDone();
     } catch (e) {
-      setError(errorText(e));
+      const text = errorText(e);
+      setError(text);
       setBusy(false);
+      // 409: el pedido ya no está pendiente; se recarga la lista y se avisa arriba.
+      if (e instanceof ApiError && e.status === 409) onDone(`${item.number}: ${text}`);
     }
   }
 
@@ -78,6 +81,7 @@ function Card({ item, onDone }: { item: DispatchItem; onDone: () => void }) {
 export default function DespachoPage() {
   const [items, setItems] = useState<DispatchItem[] | null>(null);
   const [error, setError] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(() => {
     apiFetch<DispatchItem[]>("/dispatch")
@@ -88,16 +92,27 @@ export default function DespachoPage() {
       .catch(() => setError(true));
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
+
+  // Tras una acción: recarga y, si hubo un 409, deja el aviso arriba.
+  const reload = (msg?: string) => {
+    setNotice(msg ?? "");
+    load();
+  };
 
   return (
     <Shell title="Despacho">
+      {notice && (
+        <p role="alert" className="mb-3 text-sm text-red-700">
+          {notice}
+        </p>
+      )}
       {error && <p className="text-red-700">No se pudo cargar la lista de despacho.</p>}
       {items && items.length === 0 && <p className="text-slate-500">No hay pedidos liberados para despachar.</p>}
       {items && (
         <ul className="space-y-3">
           {items.map((it) => (
-            <Card key={it.orderId} item={it} onDone={load} />
+            <Card key={it.orderId} item={it} onDone={reload} />
           ))}
         </ul>
       )}
