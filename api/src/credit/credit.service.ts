@@ -115,7 +115,21 @@ export class CreditService {
       this.logger.error(`Falló la evaluación de crédito de ${orderId}: ${(e as Error).message}`);
       const db = dataClient();
       const epoch = await this.epoch.current();
-      check(await db.from('orders').update({ status: 'manager_review' }).eq('id', orderId));
+      // Solo escala lo que quedó sin decidir: un pedido ya aprobado o facturado no se pisa.
+      const moved = check(
+        await db
+          .from('orders')
+          .update({ status: 'manager_review' })
+          .eq('id', orderId)
+          .in('status', ['analyst_review', 'pending_price_approval', 'manager_review'])
+          .select('id'),
+      ) as unknown[] | null;
+      if (!moved || moved.length === 0) {
+        const current: any = check(
+          await db.from('orders').select('status').eq('id', orderId).maybeSingle(),
+        );
+        return { status: (current?.status ?? 'manager_review') as OrderStatus };
+      }
       const existing = check(
         await db.from('stage_events').select('stage').eq('order_id', orderId).eq('stage', 'human_approval'),
       ) as unknown[] | null;

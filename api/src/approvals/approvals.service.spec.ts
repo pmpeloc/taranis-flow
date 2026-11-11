@@ -190,7 +190,7 @@ describe('CreditService.evaluate', () => {
 
 describe('CreditService.evaluateOrEscalate', () => {
   it('si evaluate lanza: manager_review y human_approval una sola vez', async () => {
-    const calls = fakeDb({ 'orders.select': null });
+    const calls = fakeDb({ 'orders.select': null, 'orders.update': [{ id: 'o1' }] });
     const svc = new CreditService(epoch as any, audit as any, {} as any, fulfillment as any);
     const r = await svc.evaluateOrEscalate('o1');
     expect(r.status).toBe('manager_review');
@@ -199,7 +199,7 @@ describe('CreditService.evaluateOrEscalate', () => {
   });
 
   it('no duplica human_approval si ya existe', async () => {
-    const calls = fakeDb({ 'orders.select': null, 'stage_events.select': [{ stage: 'human_approval' }] });
+    const calls = fakeDb({ 'orders.select': null, 'orders.update': [{ id: 'o1' }], 'stage_events.select': [{ stage: 'human_approval' }] });
     const svc = new CreditService(epoch as any, audit as any, {} as any, fulfillment as any);
     await svc.evaluateOrEscalate('o1');
     expect(calls.some((c) => c.table === 'stage_events' && c.kind === 'insert')).toBe(false);
@@ -219,5 +219,23 @@ describe('ApprovalsService.approvePrice con evaluación caída', () => {
     expect(r.status).toBe('manager_review');
     const updates = calls.filter((c) => c.table === 'orders' && c.kind === 'update').map((c) => (c.args[0] as any).status);
     expect(updates[updates.length - 1]).toBe('manager_review');
+  });
+});
+
+describe('CreditService.evaluateOrEscalate tras auto-aprobación', () => {
+  it('falla invoice tras auto-aprobación: el estado no se pisa y no se abre human_approval', async () => {
+    const order = { id: 'o1', total: '12000', created_at: '2026-01-01T00:00:00Z', client: { score: 720, cnpj_age_years: 6, open_debt: 0 } };
+    // El update condicional no afecta filas (el pedido ya está approved) y la lectura devuelve su estado.
+    const calls = fakeDb({ 'orders.select': { ...order, status: 'approved' }, 'orders.update': [] });
+    const governance = {
+      activeRules: jest.fn().mockResolvedValue({ version: 3, thresholds: DEFAULT_THRESHOLDS }),
+      isEnabled: jest.fn().mockResolvedValue(true),
+    };
+    const failing = { invoice: jest.fn().mockRejectedValue(new Error('facturación caída')) };
+    const svc = new CreditService(epoch as any, audit as any, governance as any, failing as any);
+    const r = await svc.evaluateOrEscalate('o1');
+    expect(r.status).toBe('approved');
+    expect(calls.some((c) => c.table === 'stage_events' && c.kind === 'insert' && (c.args[0] as any).stage === 'human_approval')).toBe(false);
+    expect(calls.some((c) => c.kind === 'in' && JSON.stringify(c.args[1]).includes('analyst_review'))).toBe(true);
   });
 });
