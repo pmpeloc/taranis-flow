@@ -185,11 +185,17 @@ export class OrdersService {
       this.logger.error(`Falló la evaluación de crédito de ${number}: ${(e as Error).message}`);
       const now = new Date().toISOString();
       check(await db.from('orders').update({ status: 'manager_review' }).eq('id', orderId));
-      check(
-        await db
-          .from('stage_events')
-          .insert({ order_id: orderId, stage: 'human_approval', entered_at: now, epoch }),
-      );
+      // Idempotente: si la evaluación alcanzó a abrir la etapa, no se duplica.
+      const existing = check(
+        await db.from('stage_events').select('stage').eq('order_id', orderId).eq('stage', 'human_approval'),
+      ) as unknown[] | null;
+      if (!existing || existing.length === 0) {
+        check(
+          await db
+            .from('stage_events')
+            .insert({ order_id: orderId, stage: 'human_approval', entered_at: now, epoch }),
+        );
+      }
       return { id: orderId, status: 'manager_review' };
     }
   }

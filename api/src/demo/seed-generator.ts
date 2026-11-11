@@ -1,3 +1,4 @@
+import { evaluateCredit } from '../credit/credit-engine';
 import { buildCnpj } from '../orders/cnpj';
 import {
   DEFAULT_THRESHOLDS,
@@ -166,23 +167,21 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const iso = (ms: number) => new Date(ms).toISOString();
 const day = (ms: number) => iso(ms).slice(0, 10);
 
-// Resultado de la matriz por defecto para un cliente y un monto (misma regla que el motor de crédito).
+// Resultado de la matriz por defecto para un cliente y un monto: delega en el motor de crédito (fuente única).
 export function defaultOutcome(
   client: { score: number; cnpj_age_years: number; open_debt: number },
   amount: number,
 ): Outcome {
-  const t = DEFAULT_THRESHOLDS;
-  if (
-    amount <= t.autoMaxAmount &&
-    client.score >= t.autoMinScore &&
-    client.cnpj_age_years >= t.autoMinCnpjAgeYears &&
-    client.open_debt <= t.autoMaxOpenDebt
-  ) {
-    return 'auto_approved';
-  }
-  if (amount <= t.analystMaxAmount && client.score >= t.analystMinScore)
-    return 'analyst';
-  return 'manager';
+  return evaluateCredit(
+    {
+      amount,
+      score: client.score,
+      cnpjAgeYears: client.cnpj_age_years,
+      openDebt: client.open_debt,
+    },
+    DEFAULT_THRESHOLDS,
+    1,
+  ).outcome;
 }
 
 export function generateSeed(
