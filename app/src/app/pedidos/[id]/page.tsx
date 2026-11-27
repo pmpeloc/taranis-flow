@@ -8,7 +8,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
 
 export default function PedidoDetailPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<p className="p-6 text-slate-500">Cargando…</p>}>
+    <Suspense fallback={<p className="p-6 text-muted">Cargando…</p>}>
       <Content params={params} />
     </Suspense>
   );

@@ -40,3 +40,38 @@ export type CatalogProduct = { id: string; code: string; name: string; unit_pric
 export function formatDateTime(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString("es-AR") : "—";
 }
+
+// Tono de la píldora de estado: verde lo cerrado bien, rojo lo rechazado, ámbar lo que espera a una persona.
+export const STATUS_TONE: Record<string, "positive" | "negative" | "warning" | "accent" | "neutral"> = {
+  pending_price_approval: "warning",
+  analyst_review: "warning",
+  manager_review: "warning",
+  approved: "accent",
+  rejected: "negative",
+  invoiced: "accent",
+  dispatched: "positive",
+};
+
+// Fecha corta para tablas (27/11 14:05).
+export function formatShort(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })} ${d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+// Acciones de la auditoría en palabras (el código queda visible debajo).
+export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  demo_reset: "Demo restablecida",
+  order_submitted: "Pedido cargado",
+  fields_confirmed: "Datos del PDF confirmados por una persona",
+  credit_decided: "Crédito evaluado por el motor",
+  price_approved: "Precio fuera de tabla aprobado",
+  approval_decided: "Decisión humana sobre el pedido",
+  invoice_created: "Factura y boletos emitidos",
+  dispatched: "Pedido despachado",
+  reconciled: "Pago conciliado",
+  rules_published: "Matriz de crédito publicada",
+  flag_changed: "Módulo encendido o apagado",
+  flag_reverted: "Módulo vuelto a su estado por defecto",
+  reminder: "Recordatorio de cobro enviado",
+};

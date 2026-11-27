@@ -11,8 +11,22 @@ export class ApiError extends Error {
   }
 }
 
+// Avisa a la barra de progreso global cuántas llamadas hay en curso.
+function signal(delta: 1 | -1) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("taranis:busy", { detail: delta }));
+}
+
 // Llama a la API agregando el JWT de la sesión actual.
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  signal(1);
+  try {
+    return await request<T>(path, init);
+  } finally {
+    signal(-1);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
   const { data } = await supabase().auth.getSession();
   const headers = new Headers(init.headers);

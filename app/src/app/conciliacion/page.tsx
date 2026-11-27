@@ -62,40 +62,53 @@ function ReviewRow({ item, canAct, onDone }: { item: ReviewItem; canAct: boolean
   }
 
   return (
-    <li className="rounded border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 break-words font-medium">
-          {item.reference || "(sin referencia)"} <span className="ml-1 text-slate-600">{usd.format(item.amount)}</span>
-        </p>
-        <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{REASON_LABEL[item.reason]}</span>
-      </div>
-      <p className="text-sm text-slate-500">Pago del {item.date}</p>
-      <p className="mt-2 break-words text-sm">
-        {item.candidate ? (
-          <>
-            Candidato: <strong>{item.candidate.number}</strong> de {item.candidate.clientName} por {usd.format(item.candidate.amount)}
-            {item.candidate.status !== "open" && ` (${item.candidate.status === "paid" ? "ya pagado" : "ya con pago parcial"})`}
-          </>
-        ) : (
-          "Sin candidato: lo resuelve una persona fuera de esta pantalla."
+    <>
+      <tr className={error ? "[&>td]:border-b-0" : ""}>
+        <td className="num whitespace-nowrap text-muted">{item.date}</td>
+        <td className="font-mono text-sm">{item.reference || <span className="font-sans text-muted">(sin referencia)</span>}</td>
+        <td className="num font-medium">{usd.format(item.amount)}</td>
+        <td>
+          <span className={`pill ${item.reason === "no_reference" ? "pill-negative" : "pill-warning"}`}>
+            {REASON_LABEL[item.reason]}
+          </span>
+        </td>
+        <td className="min-w-[220px]">
+          {item.candidate ? (
+            <>
+              <span className="font-mono text-sm font-medium">{item.candidate.number}</span>
+              <span className="num ml-2">{usd.format(item.candidate.amount)}</span>
+              <span className="block text-sm text-muted">
+                {item.candidate.clientName}
+                {item.candidate.status !== "open" && ` (${item.candidate.status === "paid" ? "ya pagado" : "ya con pago parcial"})`}
+              </span>
+            </>
+          ) : (
+            <span className="text-sm text-muted">Sin candidato: lo resuelve una persona fuera de esta pantalla.</span>
+          )}
+        </td>
+        {canAct && (
+          <td className="text-right">
+            <button
+              type="button"
+              onClick={resolve}
+              disabled={busy || !item.candidate || item.candidate.status !== "open"}
+              className="btn btn-secondary"
+            >
+              {busy ? "Resolviendo…" : "Resolver"}
+            </button>
+          </td>
         )}
-      </p>
-      {canAct && (
-        <button
-          type="button"
-          onClick={resolve}
-          disabled={busy || !item.candidate || item.candidate.status !== "open"}
-          className="mt-3 rounded bg-[#1e3a5f] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-        >
-          {busy ? "Resolviendo…" : "Resolver"}
-        </button>
-      )}
+      </tr>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <tr>
+          <td colSpan={canAct ? 6 : 5} className="pt-0">
+            <p role="alert" className="note note-error">
+              {error}
+            </p>
+          </td>
+        </tr>
       )}
-    </li>
+    </>
   );
 }
 
@@ -158,93 +171,174 @@ export default function ConciliacionPage() {
     }
   }
 
+
+  // Resumen de la cola: cuántos se cruzaron solos, cuántos son pagos parciales y cuántos no se pueden identificar.
+  const partial = data?.review.filter((r) => r.reason === "partial").length ?? 0;
+  const unidentified = data?.review.filter((r) => r.reason === "no_reference").length ?? 0;
+  const otherDiff = (data?.review.length ?? 0) - partial - unidentified;
+  const summary = [
+    { label: "Conciliados", value: data?.matchedCount ?? 0, tone: "text-positive" },
+    { label: "Pagos parciales", value: partial, tone: "text-warning" },
+    { label: "Sin identificar", value: unidentified, tone: "text-negative" },
+    { label: "Otras diferencias", value: otherDiff, tone: "text-warning" },
+  ];
+
   return (
-    <Shell title="Conciliación">
-      <p className="mb-3 text-sm text-slate-600">
-        El extracto bancario es de demostración (datos sintéticos). Formato del CSV, una fila por movimiento:{" "}
-        <code className="break-all rounded bg-slate-100 px-1">{CSV_FORMAT}</code> (fecha AAAA-MM-DD, monto en USD). Se cruza por
-        referencia del boleto, CNPJ y monto; lo que no coincide queda en revisión para una persona.
-      </p>
-      {canAct && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={importDemo}
-            disabled={busy !== ""}
-            className="rounded bg-[#1e3a5f] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {busy === "import" ? "Importando…" : "Importar extracto de demo"}
-          </button>
-          <button
-            type="button"
-            onClick={sendReminders}
-            disabled={busy !== ""}
-            className="rounded border border-[#1e3a5f] px-4 py-2 text-sm font-medium text-[#1e3a5f] disabled:opacity-50"
-          >
-            {busy === "reminders" ? "Enviando…" : "Enviar recordatorios"}
-          </button>
-        </div>
-      )}
+    <Shell
+      title="Conciliación"
+      subtitle="Cruza el extracto bancario con los boletos por referencia, CNPJ y monto. Lo que no coincide queda en revisión para una persona."
+      stage="collection"
+      actions={
+        canAct && (
+          <>
+            <button type="button" onClick={sendReminders} disabled={busy !== ""} className="btn btn-secondary">
+              {busy === "reminders" ? "Enviando…" : "Enviar recordatorios"}
+            </button>
+            <button type="button" onClick={importDemo} disabled={busy !== ""} className="btn btn-primary">
+              {busy === "import" ? "Importando…" : "Importar extracto de demo"}
+            </button>
+          </>
+        )
+      }
+    >
       {notice && (
-        <p role="status" className="mb-3 break-words text-sm text-slate-800">
+        <p role="status" className="note mb-6 break-words">
           {notice}
         </p>
       )}
-      {error && <p className="text-red-700">No se pudo cargar la conciliación.</p>}
+      {error && <p className="note note-error mb-6">No se pudo cargar la conciliación.</p>}
       {data && (
-        <div className="space-y-8">
-          <section>
-            <h2 className="mb-2 text-lg font-semibold">Cola de revisión ({data.review.length})</h2>
-            {data.review.length === 0 && <p className="text-slate-500">No hay movimientos por revisar.</p>}
-            <ul className="space-y-3">
-              {data.review.map((it) => (
-                <ReviewRow
-                  key={it.txId}
-                  item={it}
-                  canAct={canAct}
-                  onDone={(msg) => {
-                    setNotice(msg ?? "");
-                    load();
-                  }}
-                />
-              ))}
-            </ul>
-          </section>
+        <div className="space-y-6">
+          {/* Tarjetas de conteo. */}
+          <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {summary.map((c) => (
+              <li key={c.label} className="rounded-lg bg-raised px-4 py-3">
+                <p className="text-sm text-muted">{c.label}</p>
+                <p className={`num text-2xl font-semibold ${c.value === 0 ? "text-muted" : c.tone}`}>{c.value}</p>
+              </li>
+            ))}
+          </ul>
 
-          <section>
-            <h2 className="mb-2 text-lg font-semibold">Conciliados ({data.matchedCount})</h2>
-            {data.matched.length === 0 && <p className="text-slate-500">Todavía no hay pagos conciliados.</p>}
-            <ul className="space-y-2">
-              {data.matched.map((m, i) => (
-                <li key={i} className="flex flex-wrap justify-between gap-x-4 rounded border border-slate-200 bg-white px-3 py-2 text-sm">
-                  <span className="min-w-0 break-words">
-                    {m.boletoNumber} · {m.date}
-                  </span>
-                  <span>
-                    {usd.format(m.amount)} · {m.kind === "exact" ? "automático" : "manual"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {data.matchedCount > data.matched.length && (
-              <p className="mt-1 text-xs text-slate-500">Se muestran los {data.matched.length} más recientes.</p>
+          <section className="panel" aria-labelledby="review-title">
+            <div className="panel-head">
+              <h2 id="review-title" className="panel-title">
+                Cola de revisión ({data.review.length})
+              </h2>
+              {!canAct && <span className="text-sm text-muted">La resuelve el analista</span>}
+            </div>
+            {data.review.length === 0 ? (
+              <p className="mx-5 mb-5 rounded-lg bg-raised px-4 py-6 text-center text-sm text-muted">
+                No hay movimientos por revisar.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="data-table min-w-[760px]">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Referencia</th>
+                      <th className="num">Monto</th>
+                      <th>Estado</th>
+                      <th>Boleto candidato</th>
+                      {canAct && <th className="text-right">Acción</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.review.map((it) => (
+                      <ReviewRow
+                        key={it.txId}
+                        item={it}
+                        canAct={canAct}
+                        onDone={(msg) => {
+                          setNotice(msg ?? "");
+                          load();
+                        }}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
 
-          <section>
-            <h2 className="mb-2 text-lg font-semibold">Bandeja de salida (simulada)</h2>
-            <p className="mb-2 text-sm text-slate-500">Nada se envía de verdad: son los mensajes que saldrían.</p>
-            {data.outbox.length === 0 && <p className="text-slate-500">La bandeja está vacía.</p>}
-            <ul className="space-y-2">
-              {data.outbox.map((o) => (
-                <li key={o.id} className="break-words rounded border border-slate-200 bg-white px-3 py-2 text-sm">
-                  <strong>{o.to}</strong> · {o.body}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+            <section className="panel" aria-labelledby="matched-title">
+              <div className="panel-head">
+                <h2 id="matched-title" className="panel-title">
+                  Conciliados ({data.matchedCount})
+                </h2>
+                {data.matchedCount > data.matched.length && (
+                  <span className="text-sm text-muted">Se muestran los {data.matched.length} más recientes.</span>
+                )}
+              </div>
+              {data.matched.length === 0 ? (
+                <p className="mx-5 mb-5 rounded-lg bg-raised px-4 py-6 text-center text-sm text-muted">
+                  Todavía no hay pagos conciliados.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="data-table min-w-[420px]">
+                    <thead>
+                      <tr>
+                        <th>Boleto</th>
+                        <th>Fecha</th>
+                        <th>Forma</th>
+                        <th className="num">Monto</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.matched.map((m, i) => (
+                        <tr key={i}>
+                          <td className="font-mono text-sm">{m.boletoNumber}</td>
+                          <td className="num whitespace-nowrap text-muted">{m.date}</td>
+                          <td>
+                            <span className={`pill ${m.kind === "exact" ? "pill-positive" : "pill-accent"}`}>
+                              {m.kind === "exact" ? "automático" : "manual"}
+                            </span>
+                          </td>
+                          <td className="num font-medium">{usd.format(m.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="panel" aria-labelledby="outbox-title">
+              <div className="panel-head">
+                <h2 id="outbox-title" className="panel-title">
+                  Bandeja de salida (simulada)
+                </h2>
+              </div>
+              <p className="px-5 pb-3 text-sm text-muted">Nada se envía de verdad: son los mensajes que saldrían.</p>
+              {data.outbox.length === 0 ? (
+                <p className="mx-5 mb-5 rounded-lg bg-raised px-4 py-6 text-center text-sm text-muted">
+                  La bandeja está vacía.
+                </p>
+              ) : (
+                <ul className="divide-y divide-rule border-t border-line">
+                  {data.outbox.map((o) => (
+                    <li key={o.id} className="break-words px-5 py-3 text-sm">
+                      <p className="font-medium">{o.to}</p>
+                      <p className="mt-0.5 text-muted">{o.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
         </div>
       )}
+
+      {/* Formato del extracto, para quien quiera armar el suyo. */}
+      <section className="mt-6 rounded-lg bg-raised px-5 py-4 text-sm text-muted" aria-label="Formato del extracto">
+        <p>
+          El extracto bancario es de demostración (datos sintéticos). Formato del CSV, una fila por movimiento:{" "}
+          <code className="break-all rounded bg-surface px-1.5 py-0.5 font-mono text-ink">{CSV_FORMAT}</code> (fecha
+          AAAA-MM-DD, monto en USD).
+        </p>
+      </section>
     </Shell>
   );
 }

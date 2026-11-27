@@ -24,8 +24,8 @@ function resetErrorText(e: unknown): string {
 }
 
 // Guía plegable del recorrido de la demo, con el botón para restablecerla.
-// Recuerda en localStorage si el usuario la plegó.
-export function Guide() {
+// Recuerda en localStorage si el usuario la plegó. `compact` es la versión de la barra lateral.
+export function Guide({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -71,45 +71,60 @@ export function Guide() {
     }
   }
 
+  const chevron = (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      aria-hidden
+      className={`shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+    >
+      <path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+
   return (
-    <section aria-label="Guía de recorrido" className="mb-4 rounded-lg border border-sky-300 bg-sky-50 p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section
+      aria-label="Guía de recorrido"
+      className={compact ? "rounded-lg bg-surface/70 p-2" : "rounded-xl bg-raised p-5"}
+    >
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${compact ? "" : "sm:flex-nowrap"}`}>
         <button
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          aria-controls="guide-steps"
-          className="min-h-11 rounded px-1 text-left font-semibold text-sky-900"
+          aria-controls={compact ? "guide-steps-side" : "guide-steps"}
+          className={`flex min-h-11 items-center gap-2 rounded-md px-1 text-left font-semibold ${compact ? "text-sm" : "text-base"}`}
         >
-          {open ? "▾" : "▸"} Guía de recorrido
+          {chevron}
+          Guía de recorrido
         </button>
-        <button
-          type="button"
-          onClick={reset}
-          disabled={busy}
-          className="min-h-11 rounded border border-sky-700 bg-white px-4 text-sky-900 disabled:opacity-60"
-        >
-          {busy ? "Restableciendo…" : "Restablecer demo"}
-        </button>
+        {!compact && (
+          <button type="button" onClick={reset} disabled={busy} className="btn btn-secondary">
+            {busy ? "Restableciendo…" : "Restablecer demo"}
+          </button>
+        )}
       </div>
       {open && (
-        <div id="guide-steps" className="mt-2">
-          <ol className="list-decimal space-y-1 pl-5">
+        <div id={compact ? "guide-steps-side" : "guide-steps"} className={compact ? "px-1 pb-1" : "mt-3"}>
+          <ol className={`list-decimal space-y-2 pl-5 marker:text-muted ${compact ? "text-xs leading-relaxed" : "text-[15px]"}`}>
             {STEPS.map((s) => (
               <li key={s}>{s}</li>
             ))}
           </ol>
-          <p className="mt-2 text-slate-700">
-            Los PDF de ejemplo (propuesta-1, 2 y 3) funcionan aunque el módulo de lectura de PDF esté apagado: sus resultados
-            están guardados.
+          <p className={`text-muted ${compact ? "mt-2 text-xs" : "mt-3 text-sm"}`}>
+            Los PDF de ejemplo (propuesta-1, 2 y 3) están en la pantalla de alta de pedido; sus resultados están
+            guardados, así que funcionan aunque el módulo de lectura de PDF esté apagado.
           </p>
         </div>
       )}
+      {compact && (
+        <button type="button" onClick={reset} disabled={busy} className="btn btn-secondary mt-2 w-full">
+          {busy ? "Restableciendo…" : "Restablecer demo"}
+        </button>
+      )}
       {message && (
-        <p
-          role={message.ok ? "status" : "alert"}
-          className={`mt-2 rounded border p-2 ${message.ok ? "border-green-300 bg-green-50 text-green-900" : "border-red-300 bg-red-50 text-red-800"}`}
-        >
+        <p role={message.ok ? "status" : "alert"} className={`note mt-3 ${message.ok ? "note-success" : "note-error"}`}>
           {message.text}
         </p>
       )}

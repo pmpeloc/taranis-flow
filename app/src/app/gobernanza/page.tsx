@@ -24,9 +24,31 @@ const FIELDS: { key: keyof Thresholds; label: string; hint: string }[] = [
   { key: "analystMinScore", label: "Score mínimo para el analista", hint: "300 a 1000" },
 ];
 
-const MODULES: { module: Flag["module"]; label: string }[] = [
-  { module: "credit_engine", label: "Motor de crédito" },
-  { module: "pdf_extraction", label: "Lectura de PDF" },
+// Tramos de la matriz: cada uno agrupa sus umbrales con una explicación a la izquierda.
+const GROUPS: { title: string; text: string; keys: (keyof Thresholds)[] }[] = [
+  {
+    title: "Aprobación automática",
+    text: "Lo que tiene que cumplir un pedido para que el motor lo apruebe sin intervención humana. El motor nunca rechaza solo.",
+    keys: ["autoMaxAmount", "autoMinScore", "autoMinCnpjAgeYears", "autoMaxOpenDebt"],
+  },
+  {
+    title: "Tramo del analista",
+    text: "Lo que no aprueba el motor y queda dentro de estos límites va a la bandeja del analista; el resto sube al gerente.",
+    keys: ["analystMaxAmount", "analystMinScore"],
+  },
+];
+
+const MODULES: { module: Flag["module"]; label: string; off: string }[] = [
+  {
+    module: "credit_engine",
+    label: "Motor de crédito",
+    off: "Apagado, todo pedido vuelve al flujo manual: lo decide el gerente.",
+  },
+  {
+    module: "pdf_extraction",
+    label: "Lectura de PDF",
+    off: "Apagada, el alta de pedido queda solo con el formulario.",
+  },
 ];
 
 // Cuenta regresiva mm:ss hasta la fecha indicada.
@@ -38,12 +60,12 @@ function useCountdown(until: string | null, now: number): string | null {
   return `${mm}:${ss}`;
 }
 
-function Countdown({ until, now }: { until: string | null; now: number }) {
+function Countdown({ until, now, text }: { until: string | null; now: number; text: string }) {
   const left = useCountdown(until, now);
   if (!left || now === 0) return null;
   return (
-    <p className="text-sm text-amber-800">
-      Vuelve sola a la versión por defecto en <span className="font-mono">{left}</span>
+    <p className="text-sm text-warning">
+      {text} <span className="num font-mono font-medium">{left}</span>
     </p>
   );
 }
@@ -55,6 +77,7 @@ export default function GovernancePage() {
   const [errors, setErrors] = useState<Partial<Record<keyof Thresholds, string>>>({});
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(0);
+  const [busy, setBusy] = useState<"" | "publish" | Flag["module"]>("");
 
   // reset: reemplaza lo escrito en el formulario por los umbrales vigentes.
   const load = useCallback(async (reset = false) => {
@@ -102,8 +125,9 @@ export default function GovernancePage() {
 
   async function publish(e: React.FormEvent) {
     e.preventDefault();
-    if (!form) return;
+    if (!form || busy) return;
     setMessage("");
+    setBusy("publish");
     const body = Object.fromEntries(
       Object.entries(form).map(([k, v]) => [k, v.trim() === "" ? Number.NaN : Number(v)]),
     );
@@ -118,11 +142,15 @@ export default function GovernancePage() {
       } else {
         setMessage("No se pudo publicar la versión.");
       }
+    } finally {
+      setBusy("");
     }
   }
 
   async function toggle(flag: Flag) {
+    if (busy) return;
     setMessage("");
+    setBusy(flag.module);
     try {
       await apiFetch(`/governance/flags/${flag.module}`, {
         method: "POST",
@@ -131,83 +159,138 @@ export default function GovernancePage() {
       await load();
     } catch {
       setMessage("No se pudo cambiar el interruptor.");
+    } finally {
+      setBusy("");
     }
   }
 
+  const fieldsByKey = Object.fromEntries(FIELDS.map((f) => [f.key, f])) as Record<keyof Thresholds, (typeof FIELDS)[number]>;
+  const ok = message === "Versión publicada.";
+
   return (
-    <Shell title="Gobernanza">
-      {message && <p className="mb-3 rounded border border-slate-300 bg-white p-3 text-sm">{message}</p>}
+    <Shell
+      title="Gobernanza"
+      subtitle="Quién decide qué en el crédito: la matriz de alzada versionada y el botón de apagado de cada módulo. Lo que cambies acá vuelve solo al estado por defecto a los 30 minutos."
+    >
+      {message && (
+        <p role={ok ? "status" : "alert"} className={`note mb-6 ${ok ? "note-success" : "note-error"}`}>
+          {message}
+        </p>
+      )}
 
-      <section className="mb-6 rounded border border-slate-200 bg-white p-4">
-        <h2 className="mb-1 text-lg font-semibold">Matriz de alzada</h2>
-        {rules && (
-          <>
-            <p className="text-sm">
-              Versión activa: <strong>v{rules.version}</strong> {rules.isDefault ? "(por defecto)" : "(publicada)"}
-            </p>
-            {!rules.isDefault && <Countdown until={rules.revertAt} now={now} />}
-          </>
-        )}
-        {form && (
-          <form onSubmit={publish} className="mt-4 grid gap-4 sm:grid-cols-2" noValidate>
-            {FIELDS.map((f) => (
-              <label key={f.key} className="block text-sm">
-                {f.label}
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={form[f.key]}
-                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                  aria-invalid={Boolean(errors[f.key])}
-                  className="mt-1 block w-full rounded border border-slate-300 px-3 py-2"
-                />
-                <span className="text-xs text-slate-500">{f.hint}</span>
-                {errors[f.key] && <span className="block text-red-700">{errors[f.key]}</span>}
-              </label>
-            ))}
-            <div className="sm:col-span-2">
-              <button type="submit" className="rounded bg-[#1e3a5f] px-4 py-2 text-white">
-                Publicar nueva versión
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
-
-      <section className="rounded border border-slate-200 bg-white p-4">
-        <h2 className="mb-3 text-lg font-semibold">Botón de apagado</h2>
-        <ul className="space-y-3">
-          {MODULES.map(({ module, label }) => {
-            const flag = flags.find((f) => f.module === module);
-            const enabled = flag ? flag.enabled : true;
-            return (
-              <li key={module} className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-medium">{label}</span>{" "}
-                  <span className="text-sm text-slate-600">{enabled ? "encendido" : "apagado"}</span>
-                  {!enabled && <Countdown until={flag?.revertAt ?? null} now={now} />}
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={enabled}
-                  aria-label={label}
-                  onClick={() => flag && toggle(flag)}
-                  disabled={!flag}
-                  className="flex h-11 w-14 items-center justify-center"
+      <div className="space-y-6">
+        {/* Botón de apagado: el estado de cada módulo, arriba y a la vista. */}
+        <section aria-labelledby="switch-title">
+          <h2 id="switch-title" className="mb-3 text-base font-semibold">
+            Botón de apagado
+          </h2>
+          <ul className="grid gap-4 md:grid-cols-2">
+            {MODULES.map(({ module, label, off }) => {
+              const flag = flags.find((f) => f.module === module);
+              const enabled = flag ? flag.enabled : true;
+              const working = busy === module;
+              return (
+                <li
+                  key={module}
+                  className={`flex items-start justify-between gap-4 rounded-lg border p-5 ${
+                    enabled ? "border-line bg-surface" : "border-[#f0d9b5] bg-warning-soft/60"
+                  }`}
                 >
-                  {/* La zona táctil es de 44 px; el interruptor visible es la pista de abajo. */}
-                  <span className={`relative block h-7 w-12 rounded-full transition-colors ${enabled ? "bg-emerald-600" : "bg-slate-400"}`}>
-                    <span
-                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all ${enabled ? "left-[1.375rem]" : "left-0.5"}`}
-                    />
-                  </span>
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="font-semibold">{label}</p>
+                    <span className={`pill ${enabled ? "pill-positive" : "pill-negative"}`}>
+                      {working ? "Cambiando…" : enabled ? "Encendido" : "Apagado"}
+                    </span>
+                    {!enabled && <p className="text-sm text-muted">{off}</p>}
+                    {!enabled && <Countdown until={flag?.revertAt ?? null} now={now} text="Se vuelve a encender solo en" />}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    aria-label={label}
+                    aria-busy={working}
+                    onClick={() => flag && toggle(flag)}
+                    disabled={!flag || busy !== ""}
+                    className="flex h-11 w-14 shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {/* La zona táctil es de 44 px; el interruptor visible es la pista de abajo. */}
+                    <span className={`relative block h-7 w-12 rounded-full transition-colors ${enabled ? "bg-positive" : "bg-control"}`}>
+                      <span
+                        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all ${enabled ? "left-[1.375rem]" : "left-0.5"}`}
+                      />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="panel" aria-labelledby="matrix-title">
+          <div className="panel-head">
+            <h2 id="matrix-title" className="panel-title">
+              Matriz de alzada
+            </h2>
+            {rules && (
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted">Versión activa</span>
+                <span className="num font-mono font-semibold">v{rules.version}</span>
+                <span className={`pill ${rules.isDefault ? "" : "pill-accent"}`}>
+                  {rules.isDefault ? "Por defecto" : "Publicada"}
+                </span>
+              </p>
+            )}
+          </div>
+          {rules && !rules.isDefault && (
+            <div className="px-5 pb-3">
+              <Countdown until={rules.revertAt} now={now} text="Vuelve sola a la versión por defecto en" />
+            </div>
+          )}
+
+          {form && (
+            <form onSubmit={publish} noValidate>
+              {GROUPS.map((g) => (
+                <div
+                  key={g.title}
+                  className="grid gap-4 border-t border-rule px-5 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-10"
+                >
+                  <div>
+                    <h3 className="font-semibold">{g.title}</h3>
+                    <p className="mt-1 max-w-[46ch] text-sm text-muted">{g.text}</p>
+                  </div>
+                  <div className="grid gap-4 rounded-lg bg-raised p-4 sm:grid-cols-2">
+                    {g.keys.map((key) => {
+                      const f = fieldsByKey[key];
+                      return (
+                        <label key={f.key} className="block">
+                          <span className="field-label">{f.label}</span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            value={form[f.key]}
+                            onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                            aria-invalid={Boolean(errors[f.key])}
+                            className={`field num ${errors[f.key] ? "border-negative" : ""}`}
+                          />
+                          <span className="mt-1 block text-xs text-muted">Rango: {f.hint}</span>
+                          {errors[f.key] && <span className="mt-1 block text-sm text-negative">{errors[f.key]}</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-rule px-5 py-4">
+                <p className="mr-auto text-sm text-muted">Publicar crea una versión nueva; la anterior queda registrada en la auditoría.</p>
+                <button type="submit" disabled={busy !== ""} className="btn btn-primary">
+                  {busy === "publish" ? "Publicando…" : "Publicar nueva versión"}
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+              </div>
+            </form>
+          )}
+        </section>
+      </div>
     </Shell>
   );
 }

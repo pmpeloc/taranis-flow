@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { apiFetch } from "@/lib/api";
+import { AUDIT_ACTION_LABEL, formatShort } from "@/lib/orders";
 
 type Entry = {
   id: number;
@@ -29,44 +30,50 @@ export default function AuditPage() {
   }, [orderId]);
 
   return (
-    <Shell title="Auditoría">
-      <p className="mb-4 rounded border border-slate-300 bg-white p-3 text-sm">
-        No hay forma de editar o borrar entradas: lo impide la base de datos.
-      </p>
-      <label className="mb-4 block text-sm">
-        Filtrar por pedido
+    <Shell
+      title="Auditoría"
+      subtitle="Cada acción de personas y del motor queda registrada. No hay forma de editar ni borrar entradas: lo impide la base de datos."
+    >
+      <div className="mb-4 max-w-sm">
+        <label className="field-label" htmlFor="audit-filter">
+          Filtrar por pedido
+        </label>
         <input
+          id="audit-filter"
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
           placeholder="Identificador del pedido"
-          className="mt-1 block w-full max-w-sm rounded border border-slate-300 px-3 py-2"
+          className="field font-mono"
         />
-      </label>
-      {error && <p className="mb-2 text-red-700">{error}</p>}
-      <div className="overflow-x-auto rounded border border-slate-200 bg-white">
-        <table className="w-full min-w-[32rem] text-left text-sm">
-          <thead className="bg-slate-100">
+      </div>
+      {error && <p className="note note-error mb-4">{error}</p>}
+      <div className="panel overflow-x-auto">
+        <table className="data-table min-w-[40rem]">
+          <thead>
             <tr>
-              <th className="p-2">Fecha</th>
-              <th className="p-2">Actor</th>
-              <th className="p-2">Acción</th>
-              <th className="p-2">Entidad</th>
+              <th>Fecha</th>
+              <th>Quién</th>
+              <th>Acción</th>
+              <th>Sobre</th>
             </tr>
           </thead>
           <tbody>
             {entries.map((e) => (
-              <tr key={e.id} className="border-t border-slate-200">
-                <td className="p-2">{new Date(e.at).toLocaleString("es-AR")}</td>
-                <td className="p-2">{e.actor}</td>
-                <td className="p-2">{e.action}</td>
-                <td className="p-2">
-                  {e.entity} {e.entity_id}
+              <tr key={e.id}>
+                <td className="num whitespace-nowrap text-muted">{formatShort(e.at)}</td>
+                <td className="break-all">{e.actor}</td>
+                <td>
+                  <span className="block">{AUDIT_ACTION_LABEL[e.action] ?? e.action}</span>
+                  <span className="font-mono text-xs text-muted">{e.action}</span>
+                </td>
+                <td className="text-muted">
+                  {e.entity} <span className="font-mono text-xs">{e.entity_id?.slice(0, 8)}</span>
                 </td>
               </tr>
             ))}
             {entries.length === 0 && (
               <tr>
-                <td colSpan={4} className="p-3 text-slate-500">
+                <td colSpan={4} className="py-8 text-center text-muted">
                   Sin registros.
                 </td>
               </tr>

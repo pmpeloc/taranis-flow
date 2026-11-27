@@ -46,34 +46,27 @@ function Card({ item, onDone }: { item: DispatchItem; onDone: (notice?: string) 
   }
 
   return (
-    <li className="rounded border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-medium">
-            {item.number} <span className="ml-1 break-words text-slate-600">{item.clientName}</span>
-          </p>
-          <p className="text-sm text-slate-600">
-            {item.city}, {item.region}
-          </p>
+    <li className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-mono text-sm font-medium">{item.number}</span>
+          <span className={item.freightMode === "CIF" ? "pill pill-accent" : "pill"}>
+            {FREIGHT_LABEL[item.freightMode] ?? item.freightMode}
+          </span>
         </div>
-        <p className="text-sm text-slate-500">Liberado {formatDateTime(item.releasedAt)}</p>
+        <p className="mt-1 break-words font-semibold">{item.clientName}</p>
+        <p className="text-sm text-muted">
+          {item.city}, {item.region} · liberado {formatDateTime(item.releasedAt)}
+        </p>
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-negative">
+            {error}
+          </p>
+        )}
       </div>
-      <p className="mt-2 text-sm">
-        Flete: <strong>{FREIGHT_LABEL[item.freightMode] ?? item.freightMode}</strong>
-      </p>
-      <button
-        type="button"
-        onClick={dispatch}
-        disabled={busy}
-        className="mt-3 rounded bg-[#1e3a5f] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-      >
+      <button type="button" onClick={dispatch} disabled={busy} className="btn btn-primary w-full sm:w-auto">
         {busy ? "Despachando…" : "Marcar despachado"}
       </button>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
     </li>
   );
 }
@@ -101,16 +94,28 @@ export default function DespachoPage() {
   };
 
   return (
-    <Shell title="Despacho">
+    <Shell
+      title="Despacho"
+      subtitle={
+        items && items.length > 0
+          ? `${items.length} ${items.length === 1 ? "pedido facturado espera" : "pedidos facturados esperan"} salir del centro de distribución de Joinville.`
+          : "Los pedidos facturados aparecen acá para salir del centro de distribución."
+      }
+      stage="dispatch"
+    >
       {notice && (
-        <p role="alert" className="mb-3 text-sm text-red-700">
+        <p role="alert" className="note note-error mb-4">
           {notice}
         </p>
       )}
-      {error && <p className="text-red-700">No se pudo cargar la lista de despacho.</p>}
-      {items && items.length === 0 && <p className="text-slate-500">No hay pedidos liberados para despachar.</p>}
-      {items && (
-        <ul className="space-y-3">
+      {error && <p className="note note-error">No se pudo cargar la lista de despacho.</p>}
+      {items && items.length === 0 && (
+        <div className="rounded-lg bg-raised px-6 py-10 text-center">
+          <p className="font-medium">No hay pedidos liberados para despachar.</p>
+        </div>
+      )}
+      {items && items.length > 0 && (
+        <ul className="panel divide-y divide-rule">
           {items.map((it) => (
             <Card key={it.orderId} item={it} onDone={reload} />
           ))}

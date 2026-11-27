@@ -49,90 +49,96 @@ function Card({ item, onDone }: { item: InboxItem; onDone: () => void }) {
   const tooShort = justification.trim().length < 10;
 
   return (
-    <li className="rounded border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-medium">
-            {item.number} <span className="ml-1 break-words text-slate-600">{item.clientName}</span>
-          </p>
-          <p className="tabular-nums">{usd.format(item.total)}</p>
+    <li className="grid gap-4 px-5 py-5 md:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-mono text-sm font-medium">{item.number}</span>
+          <span className={isPrice ? "pill pill-warning" : "pill"}>
+            {isPrice ? "Precio fuera de tabla" : item.status === "manager_review" ? "Va a gerente" : "Va a analista"}
+          </span>
         </div>
-        <p className={`text-sm ${item.overSla ? "font-semibold text-red-700" : "text-slate-500"}`}>
+        <p className="mt-1 break-words text-base font-semibold">{item.clientName}</p>
+        <p className="mt-2 max-w-[70ch] break-words text-sm text-ink">
+          <span className="text-muted">Por qué llegó acá: </span>
+          {isPrice
+            ? "Precio fuera de tabla: requiere aprobación de precio antes de evaluar el crédito."
+            : (item.explanation ?? "Sin explicación del motor.")}
+        </p>
+
+        {rejecting && (
+          <div className="mt-4 max-w-[60ch]">
+            <label className="field-label" htmlFor={`j-${item.id}`}>
+              Justificación del rechazo (mínimo 10 caracteres)
+            </label>
+            <textarea
+              id={`j-${item.id}`}
+              value={justification}
+              onChange={(e) => setJustification(e.target.value)}
+              rows={3}
+              className="field"
+            />
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-negative">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {isPrice ? (
+            <button
+              disabled={busy}
+              onClick={() => run(`/orders/${item.id}/price-approval`)}
+              className="btn btn-primary"
+            >
+              {busy ? "Aprobando…" : "Aprobar precio"}
+            </button>
+          ) : rejecting ? (
+            <>
+              <button
+                disabled={busy || tooShort}
+                onClick={() =>
+                  run(`/orders/${item.id}/decision`, { decision: "rejected", justification: justification.trim() })
+                }
+                className="btn btn-danger"
+              >
+                {busy ? "Rechazando…" : "Confirmar rechazo"}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setRejecting(false);
+                  setError("");
+                }}
+                className="btn btn-secondary"
+              >
+                Cancelar
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                disabled={busy}
+                onClick={() => run(`/orders/${item.id}/decision`, { decision: "approved" })}
+                className="btn btn-primary"
+              >
+                {busy ? "Aprobando…" : "Aprobar"}
+              </button>
+              <button disabled={busy} onClick={() => setRejecting(true)} className="btn btn-danger-outline">
+                Rechazar
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="order-first flex flex-wrap items-baseline gap-x-4 gap-y-1 md:order-none md:flex-col md:items-end md:gap-2 md:text-right">
+        <p className="num text-2xl">{usd.format(item.total)}</p>
+        <p className={`num text-sm ${item.overSla ? "font-semibold text-negative" : "text-muted"}`}>
           {item.waitingHours.toLocaleString("es-AR")} h de espera
           {item.overSla && " (fuera de plazo)"}
         </p>
-      </div>
-      <p className="mt-2 break-words text-sm text-slate-600">
-        {isPrice
-          ? "Precio fuera de tabla: requiere aprobación de precio antes de evaluar el crédito."
-          : (item.explanation ?? "Sin explicación del motor.")}
-      </p>
-
-      {rejecting && (
-        <div className="mt-3">
-          <label className="block text-sm font-medium" htmlFor={`j-${item.id}`}>
-            Justificación del rechazo (mínimo 10 caracteres)
-          </label>
-          <textarea
-            id={`j-${item.id}`}
-            value={justification}
-            onChange={(e) => setJustification(e.target.value)}
-            rows={3}
-            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-          />
-        </div>
-      )}
-      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        {isPrice ? (
-          <button
-            disabled={busy}
-            onClick={() => run(`/orders/${item.id}/price-approval`)}
-            className="rounded bg-[#1e3a5f] px-4 py-2 text-white disabled:opacity-50"
-          >
-            Aprobar precio
-          </button>
-        ) : rejecting ? (
-          <>
-            <button
-              disabled={busy || tooShort}
-              onClick={() =>
-                run(`/orders/${item.id}/decision`, { decision: "rejected", justification: justification.trim() })
-              }
-              className="rounded bg-red-700 px-4 py-2 text-white disabled:opacity-50"
-            >
-              Confirmar rechazo
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                setRejecting(false);
-                setError("");
-              }}
-              className="rounded border border-slate-300 px-4 py-2 disabled:opacity-50"
-            >
-              Cancelar
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              disabled={busy}
-              onClick={() => run(`/orders/${item.id}/decision`, { decision: "approved" })}
-              className="rounded bg-[#1e3a5f] px-4 py-2 text-white disabled:opacity-50"
-            >
-              Aprobar
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => setRejecting(true)}
-              className="rounded border border-red-700 px-4 py-2 text-red-700 disabled:opacity-50"
-            >
-              Rechazar
-            </button>
-          </>
-        )}
       </div>
     </li>
   );
@@ -153,15 +159,34 @@ export default function BandejaPage() {
 
   useEffect(load, [load]);
 
+  const late = items?.filter((i) => i.overSla).length ?? 0;
+  // Primero lo que lleva más tiempo esperando.
+  const sorted = items ? [...items].sort((x, y) => y.waitingHours - x.waitingHours) : null;
+
   return (
-    <Shell title="Bandeja">
-      {error && <p className="text-red-700">No se pudo cargar la bandeja.</p>}
-      {items && items.length === 0 && <p className="text-slate-500">No hay pedidos esperando decisión.</p>}
-      <ul className="space-y-3">
-        {items?.map((i) => (
-          <Card key={i.id} item={i} onDone={load} />
-        ))}
-      </ul>
+    <Shell
+      title="Bandeja"
+      subtitle={
+        items && items.length > 0
+          ? `${items.length} ${items.length === 1 ? "pedido espera" : "pedidos esperan"} una decisión${late > 0 ? `; ${late} ${late === 1 ? "está" : "están"} fuera del plazo de 4 h` : ""}. El motor nunca rechaza: rechazar es una decisión humana y pide justificación.`
+          : "Los pedidos que el motor no puede aprobar solo llegan acá, con el motivo."
+      }
+      stage="human_approval"
+    >
+      {error && <p className="note note-error">No se pudo cargar la bandeja.</p>}
+      {items && items.length === 0 && (
+        <div className="rounded-lg bg-raised px-6 py-10 text-center">
+          <p className="font-medium">No hay pedidos esperando decisión.</p>
+          <p className="mt-1 text-sm text-muted">Cuando el motor derive un pedido, va a aparecer acá con su motivo.</p>
+        </div>
+      )}
+      {sorted && sorted.length > 0 && (
+        <ul className="panel divide-y divide-rule">
+          {sorted.map((i) => (
+            <Card key={i.id} item={i} onDone={load} />
+          ))}
+        </ul>
+      )}
     </Shell>
   );
 }
