@@ -119,6 +119,16 @@ describe('OrdersService.submit', () => {
     expect(credit.evaluateOrEscalate).not.toHaveBeenCalled();
   });
 
+  it('el número más alto lo calcula la base (ordenado y con límite 1), no un recorrido de la tabla', async () => {
+    // Bug real en producción: con más de 1.000 pedidos, PostgREST devuelve solo 1.000 filas y el
+    // máximo calculado en memoria chocaba con números ya usados.
+    const calls = fakeDb(db());
+    await service().submit(input(900), seller);
+    const orderCall = calls.find((c) => c.table === 'orders' && c.kind === 'order');
+    expect(orderCall?.args).toEqual(['number', { ascending: false }]);
+    expect(calls.find((c) => c.table === 'orders' && c.kind === 'limit')?.args).toEqual([1]);
+  });
+
   it('número duplicado (23505): reintenta con número + 1', async () => {
     const calls = fakeDb(db(), { 'orders.insert': [{ code: '23505', message: 'duplicate' }] });
     const r = await service().submit(input(1000), seller);

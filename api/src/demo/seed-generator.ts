@@ -368,7 +368,17 @@ export function generateSeed(
         open_debt: client.open_debt,
       },
       outcome,
-      explanation: `Se aplicó la matriz por defecto (versión 1): resultado ${outcome}.`,
+      // La misma explicación que daría el motor real con la matriz por defecto.
+      explanation: evaluateCredit(
+        {
+          amount: total,
+          score: client.score,
+          cnpjAgeYears: client.cnpj_age_years,
+          openDebt: client.open_debt,
+        },
+        DEFAULT_THRESHOLDS,
+        1,
+      ).explanation,
       epoch,
     });
     return { order, outcome };

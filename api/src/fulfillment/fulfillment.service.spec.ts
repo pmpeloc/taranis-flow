@@ -67,6 +67,9 @@ describe('FulfillmentService.invoice', () => {
     await service().invoice('o1');
     const inv: any = inserts(calls, 'invoices')[0].args[0];
     expect(inv.number).toBe('FAT-00008');
+    // El máximo lo calcula la base: con más de 1.000 facturas, leer la tabla entera trae solo 1.000.
+    expect(calls.find((c) => c.table === 'invoices' && c.kind === 'order')?.args).toEqual(['number', { ascending: false }]);
+    expect(calls.find((c) => c.table === 'invoices' && c.kind === 'limit')?.args).toEqual([1]);
     expect((inserts(calls, 'boletos')[0].args[0] as any[]).map((b) => b.number)).toEqual([
       'BOL-00008-1',
       'BOL-00008-2',

@@ -101,8 +101,15 @@ export class OrdersService {
 
     // Número correlativo PED-00001 (como el seed): máximo numérico + 1. `number` es UNIQUE,
     // así que ante una carrera (23505) se reintenta con el siguiente, hasta 3 veces.
+    // El máximo lo resuelve la base (los números van con ceros a la izquierda, así que el orden de
+    // texto es el numérico): leer la tabla entera trae como mucho 1.000 filas y chocaba con números usados.
     const numbers = check(
-      await db.from('orders').select('number').eq('epoch', epoch),
+      await db
+        .from('orders')
+        .select('number')
+        .eq('epoch', epoch)
+        .order('number', { ascending: false })
+        .limit(1),
     ) as { number: string }[];
     const maxNumber = (numbers ?? []).reduce(
       (m, r) => Math.max(m, parseInt(r.number.replace(/\D/g, ''), 10) || 0),

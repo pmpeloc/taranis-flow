@@ -63,8 +63,15 @@ export class FulfillmentService {
       // Número correlativo FAT-00001 (como el seed): máximo numérico + 1; ante colisión (23505)
       // se recalcula y se reintenta, borrando antes lo insertado en el intento anterior.
       for (let attempt = 1; attempt <= MAX_NUMBER_ATTEMPTS; attempt++) {
-        const numbers = (check(await db.from('invoices').select('number').eq('epoch', epoch)) ??
-          []) as { number: string }[];
+        // El máximo lo resuelve la base (ver la numeración de pedidos: el tope de 1.000 filas).
+        const numbers = (check(
+          await db
+            .from('invoices')
+            .select('number')
+            .eq('epoch', epoch)
+            .order('number', { ascending: false })
+            .limit(1),
+        ) ?? []) as { number: string }[];
         const seq =
           numbers.reduce((m, r) => Math.max(m, parseInt(r.number.replace(/\D/g, ''), 10) || 0), 0) + 1;
         const padded = String(seq).padStart(5, '0');
