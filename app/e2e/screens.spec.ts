@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 test.skip(!process.env.E2E_SHOTS_DIR, "Solo para capturas: falta E2E_SHOTS_DIR");
 
 const SHOTS = process.env.E2E_SHOTS_DIR!;
+const EXT = process.env.E2E_SHOTS_EXT === "jpg" ? "jpg" : "png";
 const ROUTES: { role: string; paths: string[] }[] = [
   { role: "seller", paths: ["/pedidos", "/pedidos/nuevo"] },
   { role: "manager", paths: ["/bandeja"] },
@@ -18,7 +19,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto("/ingresar");
     mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: `${SHOTS}/ingresar-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `${SHOTS}/ingresar-${width}.${EXT}`, fullPage: true, ...(EXT === "jpg" ? { type: "jpeg", quality: 85 } : {}) });
   });
   for (const r of ROUTES) {
     test(`${r.role} a ${width}`, async ({ page }) => {
@@ -34,7 +35,16 @@ for (const width of [1440, 390]) {
         await page.waitForTimeout(800);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
         expect(overflow, `${p} con scroll horizontal a ${width}`).toBe(false);
-        await page.screenshot({ path: `${SHOTS}/${p.replace(/\//g, "_")}-${width}.png`, fullPage: true });
+        await page.screenshot({ path: `${SHOTS}/${p.replace(/\//g, "_")}-${width}.${EXT}`, fullPage: true, ...(EXT === "jpg" ? { type: "jpeg", quality: 85 } : {}) });
+      }
+      // Detalle del primer pedido de la lista (solo con el rol que carga pedidos).
+      if (r.role === "seller") {
+        await page.goto("/pedidos");
+        await page.locator("tbody tr").first().click();
+        await page.waitForURL(/\/pedidos\/[0-9a-f-]{36}$/);
+        await expect(page.getByRole("heading", { level: 1, name: /Pedido PED/ })).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: `${SHOTS}/_pedidos_detalle-${width}.${EXT}`, fullPage: true, ...(EXT === "jpg" ? { type: "jpeg", quality: 85 } : {}) });
       }
     });
   }
