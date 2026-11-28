@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CircuitStrip } from "@/components/CircuitStrip";
 import { Footer } from "@/components/Footer";
@@ -22,6 +22,11 @@ export default function LoginPage() {
   const router = useRouter();
   const [busy, setBusy] = useState<Role | null>(null);
   const [error, setError] = useState("");
+
+  // Con cacheComponents, Next oculta esta página con <Activity> en vez de desmontarla y conserva el estado: al
+  // volver (Salir, sesión vencida, API caída) quedaba «Entrando…» y todos los botones deshabilitados. La limpieza
+  // corre cada vez que la página se oculta.
+  useEffect(() => () => setBusy(null), []);
 
   async function enter(user: (typeof DEMO_USERS)[number]) {
     setBusy(user.role);
