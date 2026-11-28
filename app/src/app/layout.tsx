@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { NavProgress } from "@/components/NavProgress";
 import "./globals.css";
@@ -25,7 +26,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es" className={`${plexSans.variable} ${plexMono.variable} h-full antialiased`}>
       <body className="min-h-full">
-        <NavProgress />
+        {/* usePathname necesita Suspense para no romper el prerender de las rutas dinámicas. */}
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         {children}
       </body>
     </html>
