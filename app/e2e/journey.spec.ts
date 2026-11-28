@@ -55,7 +55,7 @@ test("1. pedido chico de un cliente sólido: lo aprueba el motor solo", async ({
   await resetDemo(page);
   await enterAs(page, "seller");
   smallId = await createOrder(page, "FinCloud Soluções", "SmartDesk Pro Compact 120", 1);
-  await expect(page.locator("h1")).toContainText("Pedido PED");
+  await expect(page.locator("main h1")).toContainText("Pedido PED", { timeout: 20_000 });
   // El pedido pasa por crédito automático y, aprobado, se factura.
   await expect(page.getByText(/^(Aprobado|Facturado)$/).first()).toBeVisible({ timeout: 20_000 });
 });

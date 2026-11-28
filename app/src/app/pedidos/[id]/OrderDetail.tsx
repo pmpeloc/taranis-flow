@@ -5,7 +5,7 @@ import { CIRCUIT, CircuitStrip, Stage } from "@/components/CircuitStrip";
 import { Shell } from "@/components/Shell";
 import { StatusPill } from "@/components/StatusPill";
 import { apiFetch } from "@/lib/api";
-import { FREIGHT_LABEL, STAGE_LABEL, formatDateTime, formatShort, usd } from "@/lib/orders";
+import { AUDIT_ACTION_LABEL, FREIGHT_LABEL, STAGE_LABEL, formatDateTime, formatShort, usd } from "@/lib/orders";
 
 type Detail = {
   order: {
@@ -66,6 +66,14 @@ export function OrderDetail({ id }: { id: string }) {
   }, [id]);
 
   const stage = d ? currentStage(d) : undefined;
+
+  const order = CIRCUIT.map((c) => c.stage as string);
+  // En el orden del circuito: dos etapas con el mismo segundo pueden venir invertidas de la base.
+  const timeline = d
+    ? [...d.timeline].sort(
+        (a, b) => a.entered_at.localeCompare(b.entered_at) || order.indexOf(a.stage) - order.indexOf(b.stage),
+      )
+    : [];
 
   return (
     <Shell title={d ? `Pedido ${d.order.number}` : "Pedido"}>
@@ -160,14 +168,14 @@ export function OrderDetail({ id }: { id: string }) {
                 </h2>
               </div>
               <ol className="px-5 pb-5">
-                {d.timeline.map((t, i) => {
+                {timeline.map((t, i) => {
                   const active = !t.left_at;
                   return (
                     <li key={i} className="flex gap-3 pb-4 last:pb-0">
                       {/* Punto y trazo que unen las etapas. */}
                       <span aria-hidden className="flex flex-col items-center pt-1.5">
                         <span className={`h-2.5 w-2.5 rounded-full ${active ? "bg-accent" : "bg-ink"}`} />
-                        {i < d.timeline.length - 1 && <span className="mt-1 w-px flex-1 bg-line" />}
+                        {i < timeline.length - 1 && <span className="mt-1 w-px flex-1 bg-line" />}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -256,7 +264,7 @@ export function OrderDetail({ id }: { id: string }) {
                   >
                     <span className="num text-muted">{formatShort(a.at)}</span>
                     <span className="break-words">{a.actor ?? "sistema"}</span>
-                    <span className="break-all font-mono">{a.action}</span>
+                    <span>{AUDIT_ACTION_LABEL[a.action] ?? a.action}</span>
                   </li>
                 ))}
               </ul>
