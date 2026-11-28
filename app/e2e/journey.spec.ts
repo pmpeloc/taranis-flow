@@ -55,15 +55,16 @@ test("1. pedido chico de un cliente sólido: lo aprueba el motor solo", async ({
   await resetDemo(page);
   await enterAs(page, "seller");
   smallId = await createOrder(page, "FinCloud Soluções", "SmartDesk Pro Compact 120", 1);
-  await expect(page.locator("main h1")).toContainText("Pedido PED", { timeout: 20_000 });
+  // Next deja montada (oculta) la pantalla anterior: se busca solo el título visible.
+  await expect(page.getByRole("heading", { level: 1, name: /Pedido PED/ })).toBeVisible({ timeout: 20_000 });
   // El pedido pasa por crédito automático y, aprobado, se factura.
-  await expect(page.getByText(/^(Aprobado|Facturado)$/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^(Aprobado|Facturado)$/).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
 });
 
 test("2. pedido grande: va a la bandeja del gerente", async ({ page }) => {
   await enterAs(page, "seller");
   bigId = await createOrder(page, "FinCloud Soluções", "Silence Quad", 6);
-  await expect(page.getByText("En revisión del gerente").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("En revisión del gerente").filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
   await logout(page);
 
   await enterAs(page, "manager");
@@ -108,7 +109,7 @@ test("3. el gerente no puede rechazar sin justificación; con justificación que
 
   await enterAs(page, "director");
   await page.goto("/auditoria");
-  await expect(page.getByText("Decisión humana sobre el pedido").first()).toBeVisible();
+  await expect(page.getByText("Decisión humana sobre el pedido").filter({ visible: true }).first()).toBeVisible();
 });
 
 test("4. el centro de distribución despacha el pedido aprobado", async ({ page }) => {
@@ -133,7 +134,7 @@ test("5. con el motor apagado, hasta un pedido chico va a una persona", async ({
 
   await enterAs(page, "seller");
   offId = await createOrder(page, "FinCloud Soluções", "SmartDesk Pro Compact 120", 1);
-  await expect(page.getByText(/En revisión del (gerente|analista)/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/En revisión del (gerente|analista)/).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
 });
 
 test("6. restablecer la demo borra el recorrido y deja el motor encendido", async ({ page }) => {

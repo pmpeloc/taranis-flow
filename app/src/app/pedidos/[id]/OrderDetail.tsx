@@ -68,10 +68,10 @@ export function OrderDetail({ id }: { id: string }) {
   const stage = d ? currentStage(d) : undefined;
 
   const order = CIRCUIT.map((c) => c.stage as string);
-  // En el orden del circuito: dos etapas con el mismo segundo pueden venir invertidas de la base.
+  // En el orden del circuito: captura y crédito arrancan casi en el mismo instante y la base puede invertirlas.
   const timeline = d
     ? [...d.timeline].sort(
-        (a, b) => a.entered_at.localeCompare(b.entered_at) || order.indexOf(a.stage) - order.indexOf(b.stage),
+        (a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || a.entered_at.localeCompare(b.entered_at),
       )
     : [];
 
