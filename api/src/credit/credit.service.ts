@@ -84,6 +84,15 @@ export class CreditService {
     let status: OrderStatus;
     if (result.outcome === 'auto_approved') {
       status = 'approved';
+      // La factura exige `approved`: sin este update el pedido quedaba en `analyst_review`
+      // (estado inicial del alta) y aparecía en la bandeja como si el motor lo hubiera derivado.
+      check(
+        await db
+          .from('orders')
+          .update({ status })
+          .eq('id', orderId)
+          .in('status', ['analyst_review', 'pending_price_approval']),
+      );
     } else {
       status = result.outcome === 'analyst' ? 'analyst_review' : 'manager_review';
       check(await db.from('orders').update({ status }).eq('id', orderId));
